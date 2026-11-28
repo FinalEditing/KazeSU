@@ -119,6 +119,11 @@ static ksu_proc_open_fn ksu_orig_mountstats_open;
 static ksu_show_fn ksu_orig_show_vfsmnt;
 static ksu_show_fn ksu_orig_show_mountinfo;
 static ksu_show_fn ksu_orig_show_vfsstat;
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+static ksu_show_fn ksu_orig_susfs_show_vfsmnt;
+static ksu_show_fn ksu_orig_susfs_show_mountinfo;
+static ksu_show_fn ksu_orig_susfs_show_vfsstat;
+#endif
 
 /*
  * High-confidence markers - substrings that only appear in a rendered mount record
@@ -389,6 +394,23 @@ static int __nocfi ksu_show_vfsstat(struct seq_file *m, struct vfsmount *mnt)
     return ksu_filter_show(m, mnt, ksu_orig_show_vfsstat);
 }
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+static int __nocfi ksu_show_vfsmnt_susfs(struct seq_file *m, struct vfsmount *mnt)
+{
+    return ksu_filter_show(m, mnt, ksu_orig_susfs_show_vfsmnt);
+}
+
+static int __nocfi ksu_show_mountinfo_susfs(struct seq_file *m, struct vfsmount *mnt)
+{
+    return ksu_filter_show(m, mnt, ksu_orig_susfs_show_mountinfo);
+}
+
+static int __nocfi ksu_show_vfsstat_susfs(struct seq_file *m, struct vfsmount *mnt)
+{
+    return ksu_filter_show(m, mnt, ksu_orig_susfs_show_vfsstat);
+}
+#endif
+
 /*
  * .open shims. Each calls the saved original open (which populates the seq_file and
  * proc_mounts, setting proc_mounts::show to the kernel original), then - if the
@@ -399,7 +421,8 @@ static int __nocfi ksu_show_vfsstat(struct seq_file *m, struct vfsmount *mnt)
  * Called through the rodata file_operations table and calling the original through a
  * raw pointer -> __nocfi.
  */
-static int __nocfi ksu_install_filter(struct file *file, ksu_show_fn expected, ksu_show_fn filter)
+static int __nocfi ksu_install_filter(struct file *file, ksu_show_fn expected, ksu_show_fn filter,
+                                      ksu_show_fn susfs_expected, ksu_show_fn susfs_filter)
 {
     struct seq_file *m = file->private_data;
     struct ksu_proc_mounts *p;
@@ -408,15 +431,20 @@ static int __nocfi ksu_install_filter(struct file *file, ksu_show_fn expected, k
         return 0;
     p = (struct ksu_proc_mounts *)m->private;
     /*
-     * Only swap when ->show holds the original we resolved. If struct proc_mounts
+     * Only swap when ->show holds the original we resolved (or the SUSFS
+     * wrapper when CONFIG_KSU_SUSFS_SUS_MOUNT is active). If struct proc_mounts
      * ever differs from the layout assumed above, this reads a wrong field and
      * leaves the file unfiltered instead of writing into it.
      */
-    if (p->show != expected) {
-        pr_warn_once("mount_hide: proc_mounts layout mismatch, not filtering\n");
+    if (p->show == expected) {
+        p->show = filter;
         return 0;
     }
-    p->show = filter;
+    if (susfs_expected && susfs_filter && p->show == susfs_expected) {
+        p->show = susfs_filter;
+        return 0;
+    }
+    pr_warn_once("mount_hide: proc_mounts layout mismatch, not filtering\n");
     return 0;
 }
 
@@ -424,7 +452,12 @@ static int __nocfi ksu_mounts_open(struct inode *inode, struct file *file)
 {
     int ret = ksu_orig_mounts_open(inode, file);
     if (!ret && ksu_should_hide_mount_for_current())
-        ksu_install_filter(file, ksu_orig_show_vfsmnt, ksu_show_vfsmnt);
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        ksu_install_filter(file, ksu_orig_show_vfsmnt, ksu_show_vfsmnt,
+                           ksu_orig_susfs_show_vfsmnt, ksu_show_vfsmnt_susfs);
+#else
+        ksu_install_filter(file, ksu_orig_show_vfsmnt, ksu_show_vfsmnt, NULL, NULL);
+#endif
     return ret;
 }
 
@@ -432,7 +465,12 @@ static int __nocfi ksu_mountinfo_open(struct inode *inode, struct file *file)
 {
     int ret = ksu_orig_mountinfo_open(inode, file);
     if (!ret && ksu_should_hide_mount_for_current())
-        ksu_install_filter(file, ksu_orig_show_mountinfo, ksu_show_mountinfo);
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        ksu_install_filter(file, ksu_orig_show_mountinfo, ksu_show_mountinfo,
+                           ksu_orig_susfs_show_mountinfo, ksu_show_mountinfo_susfs);
+#else
+        ksu_install_filter(file, ksu_orig_show_mountinfo, ksu_show_mountinfo, NULL, NULL);
+#endif
     return ret;
 }
 
@@ -440,7 +478,12 @@ static int __nocfi ksu_mountstats_open(struct inode *inode, struct file *file)
 {
     int ret = ksu_orig_mountstats_open(inode, file);
     if (!ret && ksu_should_hide_mount_for_current())
-        ksu_install_filter(file, ksu_orig_show_vfsstat, ksu_show_vfsstat);
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+        ksu_install_filter(file, ksu_orig_show_vfsstat, ksu_show_vfsstat,
+                           ksu_orig_susfs_show_vfsstat, ksu_show_vfsstat_susfs);
+#else
+        ksu_install_filter(file, ksu_orig_show_vfsstat, ksu_show_vfsstat, NULL, NULL);
+#endif
     return ret;
 }
 
@@ -553,6 +596,23 @@ static int ksu_mount_hide_enable(void)
                !!ops_mounts, !!ops_mountinfo, !!ops_mountstats);
         return -ENOSYS;
     }
+
+#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
+    {
+        static const char *const susfs_names[] = {
+            "susfs_show_vfsmnt",
+            "susfs_show_mountinfo",
+            "susfs_show_vfsstat",
+        };
+        unsigned long susfs_addrs[ARRAY_SIZE(susfs_names)] = {};
+
+        if (ksu_lookup_kernel_symbols(susfs_names, susfs_addrs, ARRAY_SIZE(susfs_names)) >= 0) {
+            ksu_orig_susfs_show_vfsmnt = (ksu_show_fn)susfs_addrs[0];
+            ksu_orig_susfs_show_mountinfo = (ksu_show_fn)susfs_addrs[1];
+            ksu_orig_susfs_show_vfsstat = (ksu_show_fn)susfs_addrs[2];
+        }
+    }
+#endif
 
     ret = ksu_patch_open(ops_mounts, ksu_mounts_open, &ksu_mounts_open_slot, &ksu_orig_mounts_open,
                          "proc_mounts_operations");

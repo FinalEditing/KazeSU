@@ -108,29 +108,48 @@ bool ksu_is_su_session_fd(const struct file *filp)
  * with task_work; the manual call site runs in process context, so we can
  * install the fd directly.
  */
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+extern int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg);
+#endif
+
 int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg)
 {
     int fd;
 
-    if (magic1 != KSU_INSTALL_MAGIC1 || magic2 != KSU_INSTALL_MAGIC2)
+    if (magic1 != KSU_INSTALL_MAGIC1)
         return -EINVAL;
 
 #ifdef CONFIG_KSU_DEBUG
-    pr_info("sys_reboot: intercepted call! magic: 0x%x\n", magic1);
+    pr_info("sys_reboot: intercepted call! magic: 0x%x magic2: 0x%x\n", magic1, magic2);
 #endif
 
-    if (!arg || !*arg)
-        return -EINVAL;
+    if (magic2 == KSU_INSTALL_MAGIC2) {
+        if (!arg || !*arg)
+            return -EINVAL;
 
-    fd = ksu_install_fd();
-    pr_info("[%d] install ksu fd: %d\n", current->pid, fd);
+        fd = ksu_install_fd();
+        pr_info("[%d] install ksu fd: %d\n", current->pid, fd);
 
-    if (copy_to_user((int __user *)*arg, &fd, sizeof(fd))) {
-        pr_err("install ksu fd reply err\n");
-        ksu_close_fd(fd);
+        if (copy_to_user((int __user *)*arg, &fd, sizeof(fd))) {
+            pr_err("install ksu fd reply err\n");
+            ksu_close_fd(fd);
+        }
+
+        return 0;
     }
 
-    return 0;
+#ifdef CONFIG_KSU_SUSFS
+    if (magic2 == SUSFS_MAGIC) {
+        if (current_uid().val != 0)
+            return 0;
+        if (!arg || !*arg)
+            return -EINVAL;
+        return ksu_handle_susfs_cmd(cmd, arg);
+    }
+#endif
+
+    return -EINVAL;
 }
 
 #ifdef CONFIG_KSU_TRACEPOINT_HOOK

@@ -13,6 +13,9 @@
 
 #include <linux/version.h>
 #include <linux/security.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0) || defined(KSU_COMPAT_HAS_LIST_OF_LSM_HOOKS)
+#include <linux/lsm_hooks.h>
+#endif
 #include <linux/init.h>
 #include <linux/sched.h>
 #include <linux/cred.h>

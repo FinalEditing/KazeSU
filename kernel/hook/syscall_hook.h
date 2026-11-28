@@ -1,10 +1,11 @@
 #ifndef __KSU_H_KSU_SYSCALL_HOOK
 #define __KSU_H_KSU_SYSCALL_HOOK
+#include <linux/version.h>
 #include <asm/syscall.h>
 
 #if defined(__x86_64__)
 typedef sys_call_ptr_t syscall_fn_t;
-#elif defined(__riscv)
+#elif defined(__riscv) || (defined(__aarch64__) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0))
 typedef long (*syscall_fn_t)(const struct pt_regs *);
 #endif
 

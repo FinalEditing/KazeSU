@@ -15,6 +15,7 @@
 #define KERNEL_SU_CONTEXT "u:r:" KERNEL_SU_DOMAIN ":s0"
 #define KSU_FILE_CONTEXT "u:object_r:" KERNEL_SU_FILE ":s0"
 #define ZYGOTE_CONTEXT "u:r:zygote:s0"
+#define ZYGOTE_NEXT_DOMAIN "u:r:zygote_next:s0"
 #define INIT_CONTEXT "u:r:init:s0"
 #define ADBD_CONTEXT "u:r:adbd:s0"
 
@@ -73,5 +74,16 @@ static inline int ksu_selinux_superblock_init(void)
 #endif
 
 extern u32 ksu_file_sid;
+
+#ifdef CONFIG_KSU_SUSFS
+extern u32 susfs_priv_app_sid;
+extern u32 susfs_ksu_sid;
+bool is_zygote_next(const struct cred *cred);
+u32 susfs_get_sid_from_name(const char *secctx_name);
+u32 susfs_get_current_sid(void);
+bool susfs_is_current_zygote_domain(void);
+bool susfs_is_current_ksu_domain(void);
+bool susfs_is_current_init_domain(void);
+#endif
 
 #endif

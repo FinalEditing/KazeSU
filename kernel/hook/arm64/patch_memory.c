@@ -7,12 +7,23 @@
 
 #include "../patch_memory.h"
 #include "klog.h" // IWYU pragma: keep
+#include <linux/version.h>
 #include "linux/cpumask.h"
 #include "linux/gfp.h" // IWYU pragma: keep
 #include "linux/uaccess.h"
 #include "linux/stop_machine.h"
 #include "asm/cacheflush.h"
 #include "asm-generic/fixmap.h"
+
+#ifndef __pte_to_phys
+#define __pte_to_phys(pte) ((phys_addr_t)pte_pfn(pte) << PAGE_SHIFT)
+#endif
+#ifndef __pud_to_phys
+#define __pud_to_phys(pud) __pte_to_phys(pud_pte(pud))
+#endif
+#ifndef __pmd_to_phys
+#define __pmd_to_phys(pmd) __pte_to_phys(pmd_pte(pmd))
+#endif
 
 // https://github.com/fuqiuluo/ovo/blob/f7da411458e87d32438dc14fce5a3313ed0c967e/ovo/mmuhack.c#L21
 
@@ -45,22 +56,34 @@ unsigned long phys_from_virt(unsigned long addr, int *err)
 #endif
 
     pud = pud_offset(p4d, addr);
-    if (pud_none(*pud) || pud_bad(*pud))
+    if (pud_none(*pud))
         goto fail;
 #if defined(pud_leaf)
     if (pud_leaf(*pud)) {
         return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));
     }
+#else
+    if (pud_sect(*pud)) {
+        return __pud_to_phys(*pud) + ((addr & ~PUD_MASK));
+    }
 #endif
+    if (pud_bad(*pud))
+        goto fail;
 
     pmd = pmd_offset(pud, addr);
+    if (pmd_none(*pmd))
+        goto fail;
 #if defined(pmd_leaf)
     if (pmd_leaf(*pmd)) {
         return __pmd_to_phys(*pmd) + ((addr & ~PMD_MASK));
     }
+#else
+    if (pmd_sect(*pmd)) {
+        return __pmd_to_phys(*pmd) + ((addr & ~PMD_MASK));
+    }
 #endif
 
-    if (pmd_none(*pmd) || pmd_bad(*pmd))
+    if (pmd_bad(*pmd))
         goto fail;
 
     pte = pte_offset_kernel(pmd, addr);
@@ -92,7 +115,11 @@ fail:
 #define ksu_flush_icache(start, end) caches_clean_inval_pou(start, end)
 #else
 #define ksu_flush_dcache(start, sz) __flush_dcache_area((void *)start, sz)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
+#define ksu_flush_icache(start, end) flush_icache_range(start, end)
+#else
 #define ksu_flush_icache(start, end) __flush_icache_range(start, end)
+#endif
 #endif
 
 struct patch_text_info {
@@ -136,7 +163,11 @@ static int ksu_patch_text_nosync(void *dst, void *src, size_t len, int flags)
 
     void *map = set_fixmap_offset(FIX_TEXT_POKE0, phy);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)
     ret = (int)copy_to_kernel_nofault(map, src, len);
+#else
+    ret = (int)probe_kernel_write(map, src, len);
+#endif
 
     clear_fixmap(FIX_TEXT_POKE0);
 

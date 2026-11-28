@@ -27,6 +27,13 @@ static u32 cached_init_sid __read_mostly = 0;
 static u32 cached_adbd_sid __read_mostly = 0;
 u32 ksu_file_sid __read_mostly = 0;
 
+#ifdef CONFIG_KSU_SUSFS
+#define KERNEL_PRIV_APP_DOMAIN "u:r:priv_app:s0:c512,c768"
+static u32 cached_zygote_next_sid __read_mostly = 0;
+u32 susfs_priv_app_sid = 0;
+u32 susfs_ksu_sid = 0;
+#endif
+
 static int transive_to_domain(const char *domain, struct cred *cred, bool clear_exec_sid)
 {
     u32 sid;
@@ -153,6 +160,25 @@ void cache_sid(void)
     } else {
         pr_info("Cached ksu_file SID: %u\n", ksu_file_sid);
     }
+
+#ifdef CONFIG_KSU_SUSFS
+    err = security_secctx_to_secid(ZYGOTE_NEXT_DOMAIN, strlen(ZYGOTE_NEXT_DOMAIN), &cached_zygote_next_sid);
+    if (err) {
+        cached_zygote_next_sid = 0;
+    } else {
+        pr_info("Cached zygote_next SID: %u\n", cached_zygote_next_sid);
+    }
+
+    err = security_secctx_to_secid(KERNEL_PRIV_APP_DOMAIN, strlen(KERNEL_PRIV_APP_DOMAIN), &susfs_priv_app_sid);
+    if (err) {
+        pr_warn("Failed to cache susfs_priv_app SID: %d\n", err);
+        susfs_priv_app_sid = 0;
+    } else {
+        pr_info("Cached susfs_priv_app SID: %u\n", susfs_priv_app_sid);
+    }
+
+    susfs_ksu_sid = cached_su_sid;
+#endif
 }
 
 /*
@@ -213,6 +239,50 @@ bool is_adbd(const struct cred *cred)
 {
     return is_sid_match(cred, cached_adbd_sid, ADBD_CONTEXT);
 }
+
+#ifdef CONFIG_KSU_SUSFS
+bool is_zygote_next(const struct cred *cred)
+{
+    return is_sid_match(cred, cached_zygote_next_sid, ZYGOTE_NEXT_DOMAIN);
+}
+
+u32 susfs_get_sid_from_name(const char *secctx_name)
+{
+    u32 out_sid = 0;
+    int err;
+
+    if (!secctx_name) {
+        pr_err("secctx_name is NULL\n");
+        return 0;
+    }
+    err = security_secctx_to_secid(secctx_name, strlen(secctx_name), &out_sid);
+    if (err) {
+        pr_err("failed getting sid from secctx_name: %s, err: %d\n", secctx_name, err);
+        return 0;
+    }
+    return out_sid;
+}
+
+u32 susfs_get_current_sid(void)
+{
+    return current_sid();
+}
+
+bool susfs_is_current_zygote_domain(void)
+{
+    return is_zygote(current_cred());
+}
+
+bool susfs_is_current_ksu_domain(void)
+{
+    return is_ksu_domain();
+}
+
+bool susfs_is_current_init_domain(void)
+{
+    return is_init(current_cred());
+}
+#endif
 
 void escape_to_root_for_adb_root(void)
 {

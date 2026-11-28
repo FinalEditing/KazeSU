@@ -1,3 +1,4 @@
+#include <linux/version.h>
 #include "linux/file.h"
 #include "linux/fcntl.h"
 #include "linux/namei.h"
@@ -6,7 +7,11 @@
 #include <linux/preempt.h>
 #include <linux/printk.h>
 #include <linux/mm.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)
 #include <linux/pgtable.h>
+#else
+#include <asm/pgtable.h>
+#endif
 #include <linux/uaccess.h>
 #include <asm/current.h>
 #include <linux/cred.h>
@@ -21,9 +26,13 @@
 #include "policy/feature.h"
 #include "klog.h" // IWYU pragma: keep
 #include "runtime/ksud.h"
+#include "feature/adb_root.h"
 #include "feature/sucompat.h"
+#include "feature/sulog.h"
 #include "policy/app_profile.h"
+#ifdef CONFIG_KSU_TRACEPOINT_HOOK
 #include "hook/syscall_hook.h"
+#endif
 #include "supercall/supercall.h"
 #include "sulog/event.h"
 #include "ksu.h"
@@ -55,6 +64,7 @@ static const struct ksu_feature_handler su_compat_handler = {
     .set_handler = su_compat_feature_set,
 };
 
+#ifdef CONFIG_KSU_TRACEPOINT_HOOK
 static char __user *ksud_user_path(void)
 {
     static const char ksud_path[] = KSUD_PATH;
@@ -66,6 +76,7 @@ static char __user *empty_user_path(void)
 {
     return userspace_stack_buffer("", sizeof(""));
 }
+#endif
 
 #ifndef CONFIG_KSU_TRACEPOINT_HOOK
 /*
@@ -94,6 +105,7 @@ static bool is_ksud_exists()
     return true;
 }
 
+#ifdef CONFIG_KSU_TRACEPOINT_HOOK
 long ksu_handle_faccessat_sucompat(int orig_nr, struct pt_regs *regs)
 {
     const char __user **filename_user, *orig_filename;
@@ -273,6 +285,7 @@ long ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr
     return ksu_handle_execve_sucompat_common(filename_user, (const char __user *const __user *)PT_REGS_PARM3(regs),
                                              PT_REGS_SYSCALL_PARM4(regs), true, orig_nr, regs);
 }
+#endif // CONFIG_KSU_TRACEPOINT_HOOK
 
 #ifndef CONFIG_KSU_TRACEPOINT_HOOK
 /*
@@ -342,8 +355,9 @@ int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)
 int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, void *envp, int *flags)
 {
     struct filename *filename;
-    struct user_arg_ptr uargv = { .ptr.native = (const char __user *const __user *)argv };
     const struct cred *old_cred;
+    struct ksu_sulog_pending_event *pending_sucompat = NULL;
+    int ret;
 
     if (!filename_ptr)
         return 0;
@@ -359,16 +373,21 @@ int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, voi
         return 0;
 
     // Keep the existing ksud/init/zygote bookkeeping.
-    ksu_handle_execveat_ksud(filename->name, &uargv);
+    // Call sites in fs/exec.c pass &argv (a struct user_arg_ptr *).
+    if (argv)
+        ksu_handle_execveat_ksud(filename->name, (struct user_arg_ptr *)argv);
+
+    // Wire ADB Root feature in manual-hook mode (zero overhead when disabled).
+    ksu_adb_root_handle_execveat_manual(filename, envp);
 
     if (!ksu_su_compat_enabled)
-        return 0;
+        goto maybe_sulog_root;
 
     if (!ksu_is_allow_uid_for_current(current_uid().val))
-        return 0;
+        goto maybe_sulog_root;
 
     if (likely(memcmp(filename->name, su_path, sizeof(su_path))))
-        return 0;
+        goto maybe_sulog_root;
 
     old_cred = override_creds(ksu_cred);
     if (!is_ksud_exists()) {
@@ -380,10 +399,22 @@ int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, voi
 
     pr_info("do_execveat_common su found\n");
 
-    escape_with_root_profile();
+    pending_sucompat = ksu_sulog_capture_sucompat_manual(filename->name,
+                                                         (const struct user_arg_ptr *)argv, GFP_KERNEL);
+    ret = escape_with_root_profile();
+    ksu_sulog_emit_pending(pending_sucompat, ret, GFP_KERNEL);
     // KSUD_PATH and SU_PATH have the same length, so this stays in place.
     memcpy((void *)filename->name, KSUD_PATH, sizeof(KSUD_PATH));
 
+    return 0;
+
+maybe_sulog_root:
+    if (unlikely(ksu_sulog_is_enabled()) && current_euid().val == 0) {
+        struct ksu_sulog_pending_event *pending_root =
+            ksu_sulog_capture_root_execve_manual(filename->name,
+                                                 (const struct user_arg_ptr *)argv, GFP_KERNEL);
+        ksu_sulog_emit_pending(pending_root, 0, GFP_KERNEL);
+    }
     return 0;
 }
 

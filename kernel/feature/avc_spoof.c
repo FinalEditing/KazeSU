@@ -4,11 +4,16 @@
 #include <linux/atomic.h>
 #include <linux/version.h>
 #include <linux/string.h>
+#include <linux/jump_label.h>
 
 #include "policy/feature.h"
 #include "feature/avc_spoof.h"
 #include "klog.h"
 #include "runtime/ksud_boot.h"
+
+#if !defined(CONFIG_KPROBES) && defined(CONFIG_KSU_SUSFS)
+extern struct static_key_false susfs_is_avc_log_spoofing_enabled;
+#endif
 
 /*
  * AVC logging receives a target SID.  This feature changes only the SID used
@@ -124,6 +129,8 @@ void ksu_avc_spoof_disable(void)
 #ifdef CONFIG_KPROBES
     pr_info("avc_spoof: unregister slow_avc_audit kprobe\n");
     destroy_avc_kprobe(&slow_avc_audit_kp);
+#elif defined(CONFIG_KSU_SUSFS)
+    static_branch_disable(&susfs_is_avc_log_spoofing_enabled);
 #endif
     atomic_set(&disable_spoof, 1);
     pr_info("avc_spoof: slow_avc_audit spoofing disabled\n");
@@ -131,6 +138,12 @@ void ksu_avc_spoof_disable(void)
 
 void ksu_avc_spoof_enable(void)
 {
+#if !defined(CONFIG_KPROBES) && defined(CONFIG_KSU_SUSFS)
+    static_branch_enable(&susfs_is_avc_log_spoofing_enabled);
+    atomic_set(&disable_spoof, 0);
+    pr_info("avc_spoof: SUSFS avc log spoofing enabled\n");
+    return;
+#endif
     int ret = get_avc_sids();
 
     if (ret) {
@@ -157,7 +170,11 @@ void ksu_avc_spoof_enable(void)
 
 static int avc_spoof_feature_get(u64 *value)
 {
+#if !defined(CONFIG_KPROBES) && defined(CONFIG_KSU_SUSFS)
+    *value = static_branch_unlikely(&susfs_is_avc_log_spoofing_enabled) ? 1 : 0;
+#else
     *value = ksu_avc_spoof_enabled ? 1 : 0;
+#endif
     return 0;
 }
 
@@ -165,6 +182,15 @@ static int avc_spoof_feature_set(u64 value)
 {
     bool enable = value != 0;
 
+#if !defined(CONFIG_KPROBES) && defined(CONFIG_KSU_SUSFS)
+    ksu_avc_spoof_enabled = enable;
+    if (enable)
+        ksu_avc_spoof_enable();
+    else
+        ksu_avc_spoof_disable();
+    pr_info("avc_spoof: set to %d\n", enable);
+    return 0;
+#endif
     if (enable == ksu_avc_spoof_enabled) {
         pr_info("avc_spoof: no need to change\n");
         return 0;
@@ -198,7 +224,7 @@ void ksu_avc_spoof_late_init(void)
 
 void __init ksu_avc_spoof_init(void)
 {
-#ifndef CONFIG_KPROBES
+#if !defined(CONFIG_KPROBES) && !defined(CONFIG_KSU_SUSFS)
     pr_warn("avc_spoof: CONFIG_KPROBES is disabled; feature unavailable\n");
     return;
 #endif

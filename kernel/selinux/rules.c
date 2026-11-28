@@ -57,9 +57,9 @@ static void reset_avc_cache(u32 seqno)
  * kernel/selinux/rules.c.
  */
 
-static struct mutex *ksu_sel_mutex_ptr = NULL;
+static struct mutex *ksu_sel_mutex_ptr __maybe_unused = NULL;
 rwlock_t *ksu_policy_rwlock_ptr = NULL;
-static u32 *latest_granting_ptr = NULL;
+static u32 *latest_granting_ptr __maybe_unused = NULL;
 
 static struct policydb *get_policydb(void)
 {

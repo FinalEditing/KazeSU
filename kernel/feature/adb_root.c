@@ -1,5 +1,6 @@
 
 #include <asm/ptrace.h>
+#include <linux/fs.h>
 #include <linux/namei.h>
 #include <linux/path.h>
 #include <linux/printk.h>
@@ -10,6 +11,7 @@
 #include <linux/static_key.h>
 #include <linux/slab.h>
 
+#include "compat/kernel_compat.h"
 #include "adb_root.h"
 #include "arch.h"
 #include "policy/feature.h"
@@ -194,6 +196,48 @@ long ksu_adb_root_handle_execveat(struct pt_regs *regs)
     }
     return 0;
 }
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+long ksu_adb_root_handle_execveat_manual(struct filename *filename, void *envp)
+{
+    static const char kAdbd[] = "/adbd";
+    static const size_t kAdbdLen = sizeof(kAdbd) - 1;
+    struct user_arg_ptr *uap = (struct user_arg_ptr *)envp;
+    struct pt_regs *regs;
+    size_t len;
+    long ret;
+
+    if (!static_branch_unlikely(&ksu_adb_root))
+        return 0;
+
+    if (!filename || !filename->name || !uap)
+        return 0;
+
+    len = strlen(filename->name);
+    if (len < kAdbdLen || memcmp(filename->name + len - kAdbdLen, kAdbd, kAdbdLen) != 0)
+        return 0;
+
+#ifdef CONFIG_COMPAT
+    if (uap->is_compat)
+        return 0;
+#endif
+
+    if (unlikely(is_libadbroot_ok() != 1))
+        return 0;
+
+    regs = current_pt_regs();
+    if (!regs)
+        return 0;
+
+    ret = setup_ld_preload(regs, (unsigned long *)&uap->ptr.native);
+    if (ret)
+        return ret;
+
+    pr_info("escape to root for adb\n");
+    escape_to_root_for_adb_root();
+    return 0;
+}
+#endif
 
 static int kernel_adb_root_feature_get(u64 *value)
 {

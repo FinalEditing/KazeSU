@@ -29,8 +29,10 @@
 #include <asm/cpu.h>
 #include <asm/cputype.h>
 #include <asm/cpufeature.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 #include <vdso/datapage.h>
 #include <vdso/clocksource.h>
+#endif
 
 #ifndef MIDR_PARTNUM_SHIFT
 #define MIDR_PARTNUM_SHIFT 4
@@ -68,8 +70,10 @@
 #define VDSO_CLOCKMODE_ARCHTIMER 1
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 #ifndef ARM64_WORKAROUND_1418040
 #define ARM64_WORKAROUND_1418040 37
+#endif
 #endif
 
 #endif
@@ -120,8 +124,13 @@ static int set_spoof_cpu(const struct ksu_set_spoof_cpu_cmd *cmd)
         unsigned long *elf_hwcap_bitmap =
             (unsigned long *)find_kernel_symbol_exact("elf_hwcap");
         if (elf_hwcap_bitmap) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 5, 0)
             elf_hwcap_bitmap[0] = cmd->hwcap;
             elf_hwcap_bitmap[1] = cmd->hwcap2;
+#else
+            /* Pre-5.5 arm64 defines elf_hwcap as a single unsigned long. */
+            *elf_hwcap_bitmap = cmd->hwcap;
+#endif
         } else {
             pr_warn("ksu: set_spoof_cpu failed to resolve 'elf_hwcap'\n");
             ++missing;
@@ -132,6 +141,7 @@ static int set_spoof_cpu(const struct ksu_set_spoof_cpu_cmd *cmd)
             if (part != ARM_CPU_PART_NEOVERSE_N1 &&
                 part != ARM_CPU_PART_CORTEX_A76 &&
                 part != QCOM_CPU_PART_KRYO_4XX_GOLD) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 3, 0)
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
                 struct vdso_time_data **vdso_time_data_ptr =
                     (struct vdso_time_data **)find_kernel_symbol_exact(
@@ -192,7 +202,9 @@ static int set_spoof_cpu(const struct ksu_set_spoof_cpu_cmd *cmd)
                         ++missing;
                     }
                 }
+#endif
 
+#ifdef ARM64_WORKAROUND_1418040
                 {
                     unsigned long *caps =
                         (unsigned long *)find_kernel_symbol_exact("cpu_hwcaps");
@@ -206,6 +218,7 @@ static int set_spoof_cpu(const struct ksu_set_spoof_cpu_cmd *cmd)
                         ++missing;
                     }
                 }
+#endif
             }
         }
     }
