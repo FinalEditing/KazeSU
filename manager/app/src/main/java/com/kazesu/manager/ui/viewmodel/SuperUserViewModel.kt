@@ -343,6 +343,7 @@ class SuperUserViewModel(
     private fun buildGroups(
         apps: List<AppInfo>,
         umount: (Int) -> Boolean = { Natives.uidShouldUmount(it) },
+        hideapp: (Int) -> Boolean = { runCatching { Natives.isUidHideapp(it) }.getOrDefault(false) },
     ): List<GroupedApps> {
         val collator = Collator.getInstance(Locale.getDefault())
         val comparator = compareBy<AppInfo> {
@@ -356,6 +357,7 @@ class SuperUserViewModel(
             val sorted = list.sortedWith(comparator)
             val primary = pickPrimary(sorted)
             val shouldUmount = umount(uid)
+            val isHideapp = hideapp(uid)
             val ownerName = if (sorted.size > 1) ownerNameForUid(uid, sorted) else null
 
             GroupedApps(
@@ -365,6 +367,7 @@ class SuperUserViewModel(
                 anyAllowSu = sorted.any { it.allowSu },
                 anyCustom = sorted.any { it.hasCustomProfile },
                 shouldUmount = shouldUmount,
+                isHideapp = isHideapp,
                 ownerName = ownerName
             )
         }
@@ -402,7 +405,12 @@ class SuperUserViewModel(
                 val (cachedGroups, grouped) = withContext(Dispatchers.IO) {
                     val cached = buildCachedGroups(newApps)
                     val umountByUid = cached.associate { it.uid to it.shouldUmount }
-                    cached to buildGroups(filterApps(newApps)) { umountByUid[it] ?: Natives.uidShouldUmount(it) }
+                    val hideappByUid = cached.associate { it.uid to it.isHideapp }
+                    cached to buildGroups(
+                        apps = filterApps(newApps),
+                        umount = { umountByUid[it] ?: Natives.uidShouldUmount(it) },
+                        hideapp = { hideappByUid[it] ?: runCatching { Natives.isUidHideapp(it) }.getOrDefault(false) },
+                    )
                 }
 
                 updateCachedGroupedApps(cachedGroups)
@@ -434,15 +442,21 @@ class SuperUserViewModel(
                 val (cachedGroups, grouped) = withContext(Dispatchers.IO) {
                     val cached = buildCachedGroups(updatedApps)
                     val umountByUid = cached.associate { it.uid to it.shouldUmount }
-                    val visible = buildGroups(filterApps(updatedApps)) {
-                        umountByUid[it] ?: Natives.uidShouldUmount(it)
-                    }
+                    val hideappByUid = cached.associate { it.uid to it.isHideapp }
+                    val visible = buildGroups(
+                        apps = filterApps(updatedApps),
+                        umount = { umountByUid[it] ?: Natives.uidShouldUmount(it) },
+                        hideapp = { hideappByUid[it] ?: runCatching { Natives.isUidHideapp(it) }.getOrDefault(false) },
+                    )
                     val result = if (resort) {
                         visible
                     } else {
                         val byUid = visible.associateBy { it.uid }
                         _uiState.value.groupedApps.map { group ->
-                            byUid[group.uid] ?: group.copy(shouldUmount = Natives.uidShouldUmount(group.uid))
+                            byUid[group.uid] ?: group.copy(
+                                shouldUmount = Natives.uidShouldUmount(group.uid),
+                                isHideapp = runCatching { Natives.isUidHideapp(group.uid) }.getOrDefault(false),
+                            )
                         }
                     }
                     cached to result

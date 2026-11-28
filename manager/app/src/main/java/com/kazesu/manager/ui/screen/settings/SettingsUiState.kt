@@ -68,6 +68,10 @@ data class SettingsUiState(
     val stealthStatus: String = "",
     val isStealthEnabled: Boolean = false,
 
+    // Hideapps SU
+    val isHideappsSupported: Boolean = false,
+    val hideappsCount: Int = 0,
+
     // SU Log
     val sulogStatus: String = "",
     val isSulogEnabled: Boolean = false,
@@ -265,4 +269,5 @@ data class SettingsScreenActions(
     val onOpenSusfsConfig: () -> Unit,
     val onOpenExtensions: () -> Unit,
     val onOpenBuiltinZygisk: () -> Unit,
+    val onOpenHideappsSu: () -> Unit = {},
 )

@@ -19,6 +19,7 @@ object SettingsSection {
 
     // Individual security rows; they resolve to the security card unless the
     // screen registers a finer requester.
+    const val HIDEAPPS_SU = "hideapps_su"
     const val SU_COMPAT = "su_compat"
     const val KERNEL_UMOUNT = "kernel_umount"
     const val SELINUX_HIDE = "selinux_hide"
@@ -42,7 +43,7 @@ object SettingsSection {
     val ALL: Set<String> = setOf(
         GENERAL, PROFILE_TEMPLATES, EXTENSIONS, TOOLS, TEMPORARY_ROOT, SECURITY,
         MODULE_BEHAVIOUR, UNINSTALL, DIAGNOSTICS,
-        SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
+        HIDEAPPS_SU, SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, WEB_DEBUGGING, AUTO_JAILBREAK,
         UI_MODE, LANGUAGE, THEME,
@@ -55,7 +56,7 @@ object SettingsSection {
         EXTENSIONS -> EXTENSIONS
         TOOLS -> TOOLS
         TEMPORARY_ROOT -> TEMPORARY_ROOT
-        SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
+        HIDEAPPS_SU, SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
         -> SECURITY
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, WEB_DEBUGGING, AUTO_JAILBREAK,

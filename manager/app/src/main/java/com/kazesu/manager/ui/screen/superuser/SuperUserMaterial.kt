@@ -582,13 +582,17 @@ private fun GroupItem(
     val umountFg = colorScheme.onTertiaryContainer
     val customBg = colorScheme.secondaryContainer
     val customFg = colorScheme.onSecondaryContainer
+    val hideappsBg = colorScheme.primaryContainer
+    val hideappsFg = colorScheme.onPrimaryContainer
     val otherBg = colorScheme.tertiary
     val otherFg = colorScheme.onTertiary
 
+    val hideappsLabel = stringResource(R.string.hideapps_badge)
     val userId = group.uid / 100000
-    val tags = remember(group.anyAllowSu, group.shouldUmount, group.anyCustom, userId) {
+    val tags = remember(group.anyAllowSu, group.isHideapp, group.shouldUmount, group.anyCustom, userId, hideappsLabel) {
         buildList {
             if (group.anyAllowSu) add(StatusMeta("ROOT", bg, fg))
+            if (group.isHideapp) add(StatusMeta(hideappsLabel, hideappsBg, hideappsFg))
             if (group.shouldUmount) add(StatusMeta("UMOUNT", umountBg, umountFg))
             if (group.anyCustom) add(StatusMeta("CUSTOM", customBg, customFg))
             if (userId != 0) add(StatusMeta("USER $userId", otherBg, otherFg))

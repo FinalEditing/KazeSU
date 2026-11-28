@@ -134,6 +134,7 @@ import com.kazesu.manager.ui.screen.template.AppProfileTemplateScreen
 import com.kazesu.manager.ui.screen.templateeditor.TemplateEditorScreen
 import com.kazesu.manager.ui.screen.umountmanager.UmountManagerScreen
 import com.kazesu.manager.ui.screen.builtinzygisk.BuiltinZygiskScreen
+import com.kazesu.manager.ui.screen.hideapps.HideappsScreen
 import com.kazesu.manager.ui.theme.AiAssistantMaterialTheme
 import com.kazesu.manager.ui.theme.KernelSUTheme
 import com.kazesu.manager.ui.theme.LocalColorMode
@@ -432,6 +433,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
                                 entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
+                                entry<Route.HideappsSu>(swipeDismiss = swipeDismiss) { HideappsScreen() }
                                 entry<Route.AiAssistant>(swipeDismiss = swipeDismiss) {
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }

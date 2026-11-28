@@ -202,6 +202,15 @@ class SettingsViewModel(
                 "unsupported"
             }
             val isStealthEnabled = stealthState == 1
+            val (isHideappsSupported, hideappsCount) = withContext(Dispatchers.IO) {
+                val supported = runCatching { Natives.isHideappsSupported() }.getOrDefault(false)
+                val count = if (supported) {
+                    runCatching { Natives.getHideappsCount() }.getOrDefault(0)
+                } else {
+                    0
+                }
+                supported to count
+            }
             val sulogStatus = repo.getSulogStatus()
             val isSulogEnabled = if (sulogStatus == "forced") {
                 repo.getSulogValue() == 1L
@@ -309,6 +318,8 @@ homePillScale = HomeStatusStyle.coercePillScale(repo.homePillScale),
                     isMountHideEnabled = isMountHideEnabled,
                     stealthStatus = stealthStatus,
                     isStealthEnabled = isStealthEnabled,
+                    isHideappsSupported = isHideappsSupported,
+                    hideappsCount = hideappsCount,
                     sulogStatus = sulogStatus,
                     isSulogEnabled = isSulogEnabled,
                     isDefaultUmountModules = isDefaultUmountModules,

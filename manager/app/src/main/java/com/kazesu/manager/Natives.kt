@@ -146,6 +146,36 @@ object Natives {
     external fun stealthState(): Int
     external fun stealthSet(enabled: Boolean): Boolean
 
+    // Hideapps SU (KSU_EXTENSION_HIDEAPPS = 6)
+    const val HIDEAPP_FLAG_SUPERCALL_BLACKOUT = 1 shl 0
+    const val HIDEAPP_FLAG_VFS_AUTO_HIDE = 1 shl 1
+    const val HIDEAPP_FLAG_MOUNT_FORCE_HIDE = 1 shl 2
+    const val HIDEAPP_FLAG_SELINUX_MASK = 1 shl 3
+    const val HIDEAPP_FLAG_PROC_UID_HIDE = 1 shl 4
+    const val HIDEAPP_FLAG_CMDLINE_SANITIZE = 1 shl 5
+    const val HIDEAPP_FLAG_COVER_ISOLATED = 1 shl 6
+    const val HIDEAPP_FLAGS_DEFAULT =
+        HIDEAPP_FLAG_SUPERCALL_BLACKOUT or
+            HIDEAPP_FLAG_VFS_AUTO_HIDE or
+            HIDEAPP_FLAG_MOUNT_FORCE_HIDE or
+            HIDEAPP_FLAG_SELINUX_MASK or
+            HIDEAPP_FLAG_PROC_UID_HIDE or
+            HIDEAPP_FLAG_CMDLINE_SANITIZE or
+            HIDEAPP_FLAG_COVER_ISOLATED
+
+    external fun isHideappsSupported(): Boolean
+    external fun isHideappsEnabled(): Boolean
+    external fun setHideappsEnabled(enabled: Boolean): Boolean
+    external fun getHideappsFlags(): Int
+    external fun setHideappsFlags(flags: Int): Boolean
+    external fun getHideappsCount(): Int
+    external fun getHideappsList(): Array<String>
+    external fun addHideapp(pkg: String): Boolean
+    external fun removeHideapp(pkg: String): Boolean
+    external fun setHideappsList(pkgs: Array<String>): Boolean
+    external fun wipeHideapps(): Boolean
+    external fun isUidHideapp(uid: Int): Boolean
+
     private const val NON_ROOT_DEFAULT_PROFILE_KEY = "$"
     private const val NOBODY_UID = 9999
 

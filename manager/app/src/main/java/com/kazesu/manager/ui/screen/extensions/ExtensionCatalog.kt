@@ -87,6 +87,13 @@ object ExtensionCatalog {
             textKey = CustomTextKey.EXTENSION_VERSION_SPOOF,
             entry = ExtensionEntry.Screen(Route.VersionSpoof),
         ),
+        ExtensionDescriptor(
+            wireName = "hideapps",
+            titleRes = R.string.hideapps_title,
+            summaryRes = R.string.hideapps_summary,
+            textKey = CustomTextKey.PAGE_HIDEAPPS,
+            entry = ExtensionEntry.Screen(Route.HideappsSu),
+        ),
     )
 
     private val byWireName: Map<String, ExtensionDescriptor> = known.associateBy { it.wireName }

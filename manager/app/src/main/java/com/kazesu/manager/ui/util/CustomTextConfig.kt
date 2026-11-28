@@ -106,6 +106,7 @@ enum class CustomTextKey(
     EXTENSION_CPU_SPOOF("extension.cpu_spoof", R.string.extension_cpu_spoof_title, R.string.extension_cpu_spoof_title, CustomTextGroup.PAGE_FEATURE),
     EXTENSION_SUSFS("extension.susfs", R.string.extension_susfs_title, R.string.extension_susfs_title, CustomTextGroup.PAGE_FEATURE),
     EXTENSION_VERSION_SPOOF("extension.version_spoof", R.string.extension_version_spoof_title, R.string.extension_version_spoof_title, CustomTextGroup.PAGE_FEATURE),
+    PAGE_HIDEAPPS("page.hideapps", R.string.hideapps_title, R.string.hideapps_title, CustomTextGroup.PAGE_FEATURE),
 
     // 設定頁項目
     SETTING_UI_MODE("settings.ui_mode", R.string.settings_ui_mode, R.string.settings_ui_mode, CustomTextGroup.SETTINGS),

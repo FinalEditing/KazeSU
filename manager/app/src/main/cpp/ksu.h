@@ -6,6 +6,7 @@
 #define KERNELSU_KSU_H
 
 #include <cstdint>
+#include <string>
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <utility>
@@ -75,6 +76,19 @@ int umount_paths_list(char *buffer, uint32_t buf_size);
 // KSU_EXTENSION_DYNAMIC_MANAGER
 int dynamic_manager_get(struct ksu_manager_cmd *cmd);
 int dynamic_manager_set(struct ksu_manager_cmd *cmd);
+
+// KSU_EXTENSION_HIDEAPPS
+bool hideapps_is_supported();
+bool hideapps_is_enabled();
+bool hideapps_set_enabled(bool enabled);
+int hideapps_get_state(uint32_t *out_flags, uint32_t *out_count, bool *out_enabled);
+bool hideapps_set_flags(uint32_t flags);
+int hideapps_add(const char *pkg);
+int hideapps_remove(const char *pkg);
+int hideapps_set_all(const char *pkgs, uint32_t len);
+int hideapps_wipe();
+int hideapps_list(std::string &out);
+bool hideapps_is_uid_hidden(int uid);
 
 bool get_allow_list(struct ksu_new_get_allow_list_cmd *);
 

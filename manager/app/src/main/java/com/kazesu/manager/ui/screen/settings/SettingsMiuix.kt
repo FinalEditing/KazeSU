@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -374,6 +375,26 @@ fun SettingPagerMiuix(
                                 .fillMaxWidth(),
                             colors = backgroundAwareCardColors(),
                         ) {
+                            val hideappsTitle = customText(CustomTextKey.PAGE_HIDEAPPS)
+                            val hideappsSummary = if (uiState.isHideappsSupported) {
+                                stringResource(id = R.string.hideapps_settings_summary, uiState.hideappsCount)
+                            } else {
+                                stringResource(id = R.string.hideapps_settings_summary_unsupported)
+                            }
+                            ArrowPreference(
+                                title = hideappsTitle,
+                                summary = hideappsSummary,
+                                startAction = {
+                                    Icon(
+                                        Icons.Rounded.Shield,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        contentDescription = hideappsTitle,
+                                        tint = colorScheme.onBackground
+                                    )
+                                },
+                                onClick = actions.onOpenHideappsSu
+                            )
+
                             val suSummary = when (uiState.suCompatStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(id = R.string.feature_status_managed_summary)

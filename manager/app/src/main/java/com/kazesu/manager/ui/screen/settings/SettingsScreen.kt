@@ -92,6 +92,7 @@ fun SettingPager(
         onOpenSusfsConfig = { navigator.push(Route.SuSFS()) },
         onOpenExtensions = { navigator.push(Route.Extensions) },
         onOpenBuiltinZygisk = { navigator.push(Route.BuiltinZygisk) },
+        onOpenHideappsSu = { navigator.push(Route.HideappsSu) },
     )
 
     when (LocalUiMode.current) {

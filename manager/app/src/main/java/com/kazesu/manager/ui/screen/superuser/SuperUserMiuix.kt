@@ -626,15 +626,19 @@ private fun GroupItem(
     val isInDarkTheme = isInDarkTheme()
     val bg = colorScheme.secondaryContainer.copy(alpha = 0.8f)
     val rootBg = colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+    val hideappsBg = colorScheme.primary.copy(alpha = 0.85f)
     val unmountBg = if (isInDarkTheme) Color.White.copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.3f)
     val fg = colorScheme.onSecondaryContainer
     val rootFg = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+    val hideappsFg = colorScheme.onPrimary
     val unmountFg = if (isInDarkTheme) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.8f)
 
+    val hideappsLabel = stringResource(R.string.hideapps_badge)
     val userId = group.uid / 100000
-    val tags = remember(group.anyAllowSu, group.shouldUmount, group.anyCustom, userId) {
+    val tags = remember(group.anyAllowSu, group.isHideapp, group.shouldUmount, group.anyCustom, userId, hideappsLabel) {
         buildList {
             if (group.anyAllowSu) add(StatusMeta("ROOT", rootBg, rootFg))
+            if (group.isHideapp) add(StatusMeta(hideappsLabel, hideappsBg, hideappsFg))
             if (group.shouldUmount) add(StatusMeta("UMOUNT", unmountBg, unmountFg))
             if (group.anyCustom) add(StatusMeta("CUSTOM", bg, fg))
             if (userId != 0) add(StatusMeta("USER $userId", bg, fg))

@@ -38,6 +38,7 @@ import com.kazesu.manager.ui.component.Storefront
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -315,6 +316,26 @@ fun SettingPagerMaterial(
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                     content = listOf(
+                        {
+                            val hideappsTitle = customText(CustomTextKey.PAGE_HIDEAPPS)
+                            val hideappsSummary = if (uiState.isHideappsSupported) {
+                                stringResource(id = R.string.hideapps_settings_summary, uiState.hideappsCount)
+                            } else {
+                                stringResource(id = R.string.hideapps_settings_summary_unsupported)
+                            }
+                            SegmentedListItem(
+                                onClick = actions.onOpenHideappsSu,
+                                headlineContent = { Text(hideappsTitle) },
+                                supportingContent = { Text(hideappsSummary) },
+                                leadingContent = { IconTile(Icons.Filled.Shield, hideappsTitle) },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        null
+                                    )
+                                }
+                            )
+                        },
                         {
                             val suSummary = when (uiState.suCompatStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)

@@ -15,6 +15,7 @@ data class GroupedApps(
     val anyAllowSu: Boolean,
     val anyCustom: Boolean,
     val shouldUmount: Boolean,
+    val isHideapp: Boolean = false,
     val ownerName: String? = null,
     val matchedIdentifiers: Set<String> = emptySet(),
 )

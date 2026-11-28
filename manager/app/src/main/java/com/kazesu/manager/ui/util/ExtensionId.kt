@@ -22,10 +22,11 @@ enum class ExtensionId(val id: Int, val wireName: String) {
     UmountPaths(2, "umount_paths"),
     DynamicManager(3, "dynamic_manager"),
     SuSFS(4, "susfs"),
-    VersionSpoof(5, "version_spoof");
+    VersionSpoof(5, "version_spoof"),
+    Hideapps(6, "hideapps");
 
     companion object {
-        val ALL: List<ExtensionId> = listOf(Kpm, CpuSpoof, UmountPaths, DynamicManager, SuSFS, VersionSpoof)
+        val ALL: List<ExtensionId> = listOf(Kpm, CpuSpoof, UmountPaths, DynamicManager, SuSFS, VersionSpoof, Hideapps)
 
         fun fromWireName(name: String): ExtensionId? =
             ALL.firstOrNull { it.wireName == name }
@@ -48,7 +49,7 @@ enum class ExtensionId(val id: Int, val wireName: String) {
      *     their state lives in each ioctl payload, never in a sticky u64.
      */
     val legacyHasStickyBit: Boolean
-        get() = this == DynamicManager
+        get() = this == DynamicManager || this == Hideapps
 }
 
 
