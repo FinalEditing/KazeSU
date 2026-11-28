@@ -327,6 +327,10 @@ fn apply_config(extensions: &HashMap<u32, u64>) {
             log::debug!("Version overrides are restored by version_spoof::apply_saved");
             continue;
         }
+        if id == ExtensionId::Hideapps as u32 {
+            log::debug!("Hideapps SU state is persisted by the kernel in .hideapps");
+            continue;
+        }
         let known = ExtensionId::from_u32(id);
         // A failed probe is not evidence about the extension, so fall
         // through and let the kernel decide at SET time; only skip when the
@@ -493,7 +497,12 @@ pub fn set_extension_cli(id: &str, value: u64) -> Result<()> {
     // path persists its own enabled bit. DynamicManager keeps its state in
     // its own file, so writing it here too would create a second source of
     // truth that can drift.
-    if is_persistent(known, &state) && known != Some(ExtensionId::DynamicManager) {
+    if is_persistent(known, &state)
+        && !matches!(
+            known,
+            Some(ExtensionId::DynamicManager | ExtensionId::Hideapps)
+        )
+    {
         let mut extensions = load_binary_config().unwrap_or_default();
         extensions.insert(extension_id, value);
         if let Err(e) = save_binary_config(&extensions) {

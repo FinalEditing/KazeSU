@@ -101,6 +101,8 @@ mod android {
     pub const DEFAULT_PACKAGE_NAME: &str = env!("KSU_PACKAGE_NAME");
 
     pub const UMOUNT_CONFIG_PATH: &str = concatcp!(WORKING_DIR, ".umount");
+    #[allow(dead_code)]
+    pub const HIDEAPPS_FILE: &str = concatcp!(WORKING_DIR, ".hideapps");
 
     /// Global hosts entries maintained by `ksud module hosts`. A module can
     /// mount or merge this file into /system/etc/hosts.

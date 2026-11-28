@@ -26,17 +26,19 @@ pub enum ExtensionId {
     DynamicManager = 3,
     Susfs = 4,
     VersionSpoof = 5,
+    Hideapps = 6,
 }
 
 impl ExtensionId {
     /// All known extension ids in declaration order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Kpm,
         Self::CpuSpoof,
         Self::UmountPaths,
         Self::DynamicManager,
         Self::Susfs,
         Self::VersionSpoof,
+        Self::Hideapps,
     ];
 
     /// Decode a u32 from the kernel uapi. `None` means "unknown /
@@ -49,6 +51,7 @@ impl ExtensionId {
             3 => Some(Self::DynamicManager),
             4 => Some(Self::Susfs),
             5 => Some(Self::VersionSpoof),
+            6 => Some(Self::Hideapps),
             _ => None,
         }
     }
@@ -108,6 +111,7 @@ impl ExtensionId {
             Self::DynamicManager => "dynamic_manager",
             Self::Susfs => "susfs",
             Self::VersionSpoof => "version_spoof",
+            Self::Hideapps => "hideapps",
         }
     }
 
@@ -122,6 +126,7 @@ impl ExtensionId {
             Self::DynamicManager => "Dynamic manager",
             Self::Susfs => "SuSFS",
             Self::VersionSpoof => "KernelSU version overrides",
+            Self::Hideapps => "Hideapps SU",
         }
     }
 
@@ -146,6 +151,9 @@ impl ExtensionId {
             Self::Susfs => {
                 "Configure hide-mount, spoof uname, redirect-open, kstat and other low-level kernel tricks. Requires the SuSFS kernel module to be installed."
             }
+            Self::Hideapps => {
+                "Permanently and completely isolate selected apps from KernelSU, SuSFS, SELinux policy edits, mounts, procfs, and manager artifacts so they see a stock kernel."
+            }
         }
     }
 }
@@ -158,6 +166,7 @@ pub fn parse_extension_id(name: &str) -> Result<ExtensionId> {
         "dynamic_manager" | "3" => Ok(ExtensionId::DynamicManager),
         "susfs" | "4" => Ok(ExtensionId::Susfs),
         "version_spoof" | "5" => Ok(ExtensionId::VersionSpoof),
+        "hideapps" | "6" => Ok(ExtensionId::Hideapps),
         _ => bail!("Unknown extension: {name}"),
     }
 }

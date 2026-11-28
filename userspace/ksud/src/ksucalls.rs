@@ -717,6 +717,10 @@ pub unsafe fn dynamic_manager_io(cmd: *mut ksu_uapi::ksu_manager_cmd) -> Result<
     unsafe { extension_io(ExtensionId::DynamicManager as u32, cmd) }
 }
 
+pub unsafe fn hideapps_io(cmd: *mut ksu_uapi::ksu_extension_hideapps_cmd) -> Result<i32> {
+    unsafe { extension_io(ExtensionId::Hideapps as u32, cmd) }
+}
+
 pub fn set_spoof_version(release: &str, version: &str) -> anyhow::Result<()> {
     let mut cmd = ksu_uapi::ksu_set_spoof_version_cmd {
         release: [0; 65],

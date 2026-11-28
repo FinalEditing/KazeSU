@@ -34,6 +34,8 @@ mod feature;
 mod feature_id;
 mod guard;
 #[cfg(target_os = "android")]
+mod hideapps;
+#[cfg(target_os = "android")]
 mod hot_install;
 #[cfg(target_os = "android")]
 mod init_event;

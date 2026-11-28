@@ -11,7 +11,7 @@ use crate::module::regenerate_preinit;
 #[cfg(target_arch = "aarch64")]
 use crate::susfs;
 use crate::{
-    apk_sign, assets, debug, defs, init_event, kaze_mount, ksu_uapi, ksucalls, module,
+    apk_sign, assets, debug, defs, hideapps, init_event, kaze_mount, ksu_uapi, ksucalls, module,
     module_config, nomount, sulog, umount, utils,
 };
 
@@ -240,6 +240,71 @@ enum Commands {
     Manager {
         #[command(subcommand)]
         command: Manager,
+    },
+
+    /// Manage Hideapps SU (comprehensive per-app stock-kernel isolation)
+    Hideapps {
+        #[command(subcommand)]
+        command: HideappsCmd,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum HideappsCmd {
+    /// List hidden packages and resolved UIDs
+    List {
+        /// Output JSON array
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a package to Hideapps SU
+    Add {
+        /// Android package name
+        package: String,
+        /// Force-stop the app immediately to apply fresh mount isolation
+        #[arg(long)]
+        force_stop: bool,
+    },
+    /// Remove a package from Hideapps SU
+    Remove {
+        /// Android package name
+        package: String,
+    },
+    /// Replace the entire Hideapps SU package list (comma or newline separated)
+    Set {
+        /// Package list
+        packages: String,
+        /// Force-stop all added packages immediately
+        #[arg(long)]
+        force_stop: bool,
+    },
+    /// Clear all packages from Hideapps SU
+    Clear,
+    /// Enable Hideapps SU master switch
+    Enable,
+    /// Disable Hideapps SU master switch
+    Disable,
+    /// Get or set Hideapps SU protection layer flags
+    Flags {
+        #[command(subcommand)]
+        command: HideappsFlagsCmd,
+    },
+    /// Show Hideapps SU kernel status
+    Status {
+        /// Output JSON object
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum HideappsFlagsCmd {
+    /// Print current flags bitmask
+    Get,
+    /// Set flags bitmask (decimal or 0x hex)
+    Set {
+        #[arg(value_parser = parse_hex_u32)]
+        flags: u32,
     },
 }
 
@@ -1961,6 +2026,26 @@ pub fn run() -> Result<()> {
             Umount::Save => umount::save_umount_config(),
             Umount::Apply => umount::apply_umount_config(),
             Umount::ClearCustom => umount::clear_umount_config(),
+        },
+        Commands::Hideapps { command } => match command {
+            HideappsCmd::List { json } => hideapps::list_cli(json),
+            HideappsCmd::Add {
+                package,
+                force_stop,
+            } => hideapps::add_cli(&package, force_stop),
+            HideappsCmd::Remove { package } => hideapps::remove_cli(&package),
+            HideappsCmd::Set {
+                packages,
+                force_stop,
+            } => hideapps::set_cli(&packages, force_stop),
+            HideappsCmd::Clear => hideapps::clear_cli(),
+            HideappsCmd::Enable => hideapps::set_enabled_cli(true),
+            HideappsCmd::Disable => hideapps::set_enabled_cli(false),
+            HideappsCmd::Flags { command } => match command {
+                HideappsFlagsCmd::Get => hideapps::flags_get_cli(),
+                HideappsFlagsCmd::Set { flags } => hideapps::flags_set_cli(flags),
+            },
+            HideappsCmd::Status { json } => hideapps::status_cli(json),
         },
         #[cfg(target_arch = "aarch64")]
         Commands::Kpm { command } => {
