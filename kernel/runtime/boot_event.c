@@ -16,6 +16,7 @@
 #include "manager/manager_observer.h"
 #include "manager/stealth.h"
 #include "extension/dynamic_manager.h"
+#include "extension/hideapps.h"
 #include "manager/throne_tracker.h"
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
@@ -38,6 +39,7 @@ void on_post_fs_data(void)
 
     ksu_load_allow_list();
     ksu_dynamic_manager_load();
+    ksu_hideapps_load();
     ksu_stealth_load();
     ksu_observer_init();
     // Sanity check for safe mode only needs early-boot input samples.
@@ -89,6 +91,7 @@ void on_boot_completed(void)
     ksu_boot_completed = true;
     pr_info("on_boot_completed!\n");
     track_throne(true);
+    ksu_hideapps_schedule_vfs_refresh();
     ksu_selinux_hide_drop_backup_if_unused();
     ksu_avc_spoof_late_init();
 #ifdef CONFIG_KSU_SUSFS

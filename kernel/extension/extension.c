@@ -25,6 +25,7 @@
 #include "dynamic_manager.h"
 #include "susfs_extension.h"
 #include "version_spoof.h"
+#include "hideapps.h"
 #include "klog.h" // IWYU pragma: keep
 
 static const struct ksu_extension_handler *extension_handlers[KSU_EXTENSION_MAX];
@@ -38,6 +39,7 @@ static const char *const extension_names[KSU_EXTENSION_MAX] = {
     [KSU_EXTENSION_DYNAMIC_MANAGER] = "dynamic_manager",
     [KSU_EXTENSION_SUSFS] = "susfs",
     [KSU_EXTENSION_VERSION_SPOOF] = "version_spoof",
+    [KSU_EXTENSION_HIDEAPPS] = "hideapps",
 };
 
 /*
@@ -583,6 +585,15 @@ void __init ksu_extension_register_all(void)
         .wipe = ksu_extension_version_spoof_wipe,
     };
 
+    static const struct ksu_extension_handler hideapps_handler = {
+        .extension_id = KSU_EXTENSION_HIDEAPPS,
+        .name = "hideapps",
+        .caps = KSU_EXTENSION_FLAG_STICKY | KSU_EXTENSION_FLAG_PERSIST,
+        .ops = &ksu_extension_hideapps_ops,
+        .io_handler = ksu_extension_hideapps_io,
+        .wipe = ksu_extension_hideapps_wipe,
+    };
+
     if (ksu_register_extension_handler(&kpm_handler))
         pr_err("extension: failed to register kpm\n");
     if (ksu_register_extension_handler(&cpu_spoof_handler))
@@ -595,6 +606,8 @@ void __init ksu_extension_register_all(void)
         pr_err("extension: failed to register susfs\n");
     if (ksu_register_extension_handler(&version_spoof_handler))
         pr_err("extension: failed to register version_spoof\n");
+    if (ksu_register_extension_handler(&hideapps_handler))
+        pr_err("extension: failed to register hideapps\n");
 
     /* Publish: any future ksu_extension_apply_forced() is now safe.
      * The release-store pairs with the acquire-load in
@@ -607,6 +620,7 @@ void __init ksu_extension_register_all(void)
 
 void __exit ksu_extension_exit(void)
 {
+    ksu_hideapps_exit();
     mutex_lock(&extension_mutex);
     memset(extension_handlers, 0, sizeof(extension_handlers));
     mutex_unlock(&extension_mutex);

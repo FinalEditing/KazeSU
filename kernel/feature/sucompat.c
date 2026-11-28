@@ -29,6 +29,7 @@
 #include "feature/adb_root.h"
 #include "feature/sucompat.h"
 #include "feature/sulog.h"
+#include "extension/hideapps.h"
 #include "policy/app_profile.h"
 #ifdef CONFIG_KSU_TRACEPOINT_HOOK
 #include "hook/syscall_hook.h"
@@ -300,6 +301,9 @@ int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode,
     if (!ksu_su_compat_enabled)
         return 0;
 
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT))
+        return 0;
+
     if (!ksu_is_allow_uid_for_current(current_uid().val))
         return 0;
 
@@ -328,6 +332,9 @@ int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)
     const struct cred *old_cred;
 
     if (!ksu_su_compat_enabled)
+        return 0;
+
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT))
         return 0;
 
     if (!ksu_is_allow_uid_for_current(current_uid().val))
@@ -381,6 +388,9 @@ int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv, voi
     ksu_adb_root_handle_execveat_manual(filename, envp);
 
     if (!ksu_su_compat_enabled)
+        goto maybe_sulog_root;
+
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT))
         goto maybe_sulog_root;
 
     if (!ksu_is_allow_uid_for_current(current_uid().val))

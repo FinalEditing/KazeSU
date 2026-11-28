@@ -348,7 +348,8 @@ static bool add_rule_raw(struct policydb *db, struct type_datum *src, struct typ
         }
 
 #ifdef CONFIG_KSU_SUSFS
-        susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
+        if (effect == AVTAB_ALLOWED)
+            susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
 #endif
 
         if (invert) {

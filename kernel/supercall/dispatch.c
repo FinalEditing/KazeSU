@@ -40,6 +40,7 @@
 #include "extension/extension.h"
 #include "extension/umount_paths.h"
 #include "extension/version_spoof.h"
+#include "extension/hideapps.h"
 
 static int do_grant_root(void __user *arg)
 {
@@ -1145,6 +1146,9 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
 long ksu_supercall_handle_ioctl(const struct file *filp, unsigned int cmd, void __user *argp)
 {
     int i;
+
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT))
+        return -ENOTTY;
 
 #ifdef CONFIG_KSU_DEBUG
     pr_info_ratelimited("ksu ioctl: cmd=0x%x from uid=%d\n", cmd, current_uid().val);

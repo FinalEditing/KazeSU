@@ -26,6 +26,7 @@
 #include "manager/manager_identity.h"
 #include "infra/su_mount_ns.h"
 #include "feature/shell_su_adb_only.h"
+#include "extension/hideapps.h"
 
 #define FILE_MAGIC 0x7f4b5355 // ' KSU', u32
 #define FILE_FORMAT_VERSION 4 // u32
@@ -255,6 +256,10 @@ bool __ksu_is_allow_uid(uid_t uid)
         return true;
     }
 
+    if (unlikely(ksu_hideapps_is_uid_hidden(uid))) {
+        return false;
+    }
+
     if (unlikely(allow_shell) && uid == SHELL_UID) {
         return true;
     }
@@ -293,6 +298,9 @@ bool ksu_uid_should_umount(uid_t uid)
     if (likely(ksu_is_manager_appid_valid()) && unlikely(ksu_get_manager_appid() == uid % PER_USER_RANGE)) {
         // we should not umount on manager!
         return false;
+    }
+    if (unlikely(ksu_hideapps_is_uid_hidden(uid))) {
+        return true;
     }
 #ifdef CONFIG_KSU_DISABLE_POLICY
     return !__ksu_is_allow_uid(uid);

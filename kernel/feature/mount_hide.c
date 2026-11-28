@@ -21,6 +21,7 @@
 
 #include "feature/mount_hide.h"
 #include "feature/kernel_umount.h"
+#include "extension/hideapps.h"
 #include "infra/symbol_resolver.h"
 #include "hook/patch_memory.h"
 #include "policy/allowlist.h"
@@ -134,7 +135,19 @@ static ksu_show_fn ksu_orig_susfs_show_vfsstat;
  * "/data/adb" mountpoint (no trailing slash).
  */
 static const char *const ksu_mount_markers[] = {
-    "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk",
+    "/adb/",
+    "/data/adb",
+    "kernelsu",
+    "kazesu",
+    "magisk",
+    "zygisk",
+    "kazezygisk",
+    "nyazygisk",
+    "susfs",
+    "/metadata/vold/ksu",
+    "/metadata/watchdog/ksu",
+    "/metadata/ksu",
+    "/debug_ramdisk",
 };
 
 /*
@@ -319,6 +332,9 @@ static bool ksu_should_hide_mount_for_current(void)
 {
     uid_t uid;
     bool isolated;
+
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE))
+        return true;
 
     /*
      * Intentionally independent of ksu_module_mounted: module mounts may be

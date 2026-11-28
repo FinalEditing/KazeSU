@@ -103,6 +103,7 @@ enum ksu_extension_id {
     KSU_EXTENSION_DYNAMIC_MANAGER = 3,
     KSU_EXTENSION_SUSFS = 4,
     KSU_EXTENSION_VERSION_SPOOF = 5,
+    KSU_EXTENSION_HIDEAPPS = 6,
 
     KSU_EXTENSION_MAX
 };
@@ -252,6 +253,37 @@ struct ksu_version_spoof_cmd {
     __u32 default_working_version;
     __u32 default_uapi_version;
     char default_full_version[255];
+};
+
+/* 6. HIDEAPPS SU */
+#define KSU_HIDEAPPS_IO_OP_ADD       1u /* arg: NUL-terminated package name */
+#define KSU_HIDEAPPS_IO_OP_DEL       2u /* arg: NUL-terminated package name */
+#define KSU_HIDEAPPS_IO_OP_LIST      3u /* arg: user buf receiving "pkg\tuid\n..." */
+#define KSU_HIDEAPPS_IO_OP_SET_ALL   4u /* arg: newline/comma-separated package list */
+#define KSU_HIDEAPPS_IO_OP_GET_STATE 5u /* out: flags, uid=count, buf_size=enabled */
+#define KSU_HIDEAPPS_IO_OP_SET_FLAGS 6u /* in: flags bitmask */
+#define KSU_HIDEAPPS_IO_OP_CHECK_UID 7u /* in: uid, out: flags (0/1) */
+
+#define KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT (1u << 0)
+#define KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE      (1u << 1)
+#define KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   (1u << 2)
+#define KSU_HIDEAPP_FLAG_SELINUX_MASK       (1u << 3)
+#define KSU_HIDEAPP_FLAG_PROC_UID_HIDE      (1u << 4)
+#define KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE   (1u << 5)
+#define KSU_HIDEAPP_FLAG_COVER_ISOLATED     (1u << 6)
+#define KSU_HIDEAPP_FLAGS_ALL \
+    (KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT | KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE | \
+     KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   | KSU_HIDEAPP_FLAG_SELINUX_MASK  | \
+     KSU_HIDEAPP_FLAG_PROC_UID_HIDE      | KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE | \
+     KSU_HIDEAPP_FLAG_COVER_ISOLATED)
+#define KSU_HIDEAPP_FLAGS_DEFAULT KSU_HIDEAPP_FLAGS_ALL
+
+struct ksu_extension_hideapps_cmd {
+    __u32 op;
+    __u32 flags;
+    __u32 uid;
+    __u32 buf_size;
+    __aligned_u64 arg;
 };
 
 /* IOCTL command: one ioctl, extension handlers are enumerated above. */

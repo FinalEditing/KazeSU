@@ -18,6 +18,7 @@
 #include "manager/manager_identity.h"
 #include "manager/throne_tracker.h"
 #include "extension/dynamic_sig_fallback.h"
+#include "extension/hideapps.h"
 
 static DEFINE_MUTEX(throne_tracker_mutex);
 
@@ -446,6 +447,8 @@ void track_throne(bool prune_only)
     }
 
 prune:
+    // keep Hideapps SU UID bitmap & manager VFS marks synced with packages.list
+    ksu_hideapps_on_packages_updated(&uid_list);
     // then prune the allowlist
     ksu_prune_allowlist(is_uid_exist, &uid_list);
 out:

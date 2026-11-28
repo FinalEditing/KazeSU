@@ -37,6 +37,7 @@
 #include "infra/symbol_resolver.h"
 #include "preinit/preinit.h"
 #include "extension/extension.h"
+#include "extension/hideapps.h"
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
 #endif
@@ -230,6 +231,7 @@ int __init kernelsu_init(void)
         ksu_allowlist_init();
         ksu_load_allow_list();
         ksu_dynamic_manager_load();
+        ksu_hideapps_load();
 
         ksu_hook_backend_init();
 

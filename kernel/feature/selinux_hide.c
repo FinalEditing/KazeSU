@@ -1574,15 +1574,192 @@ allow:
     goto out;
 }
 
-#else // pre-5.10: selinux_hide is not available
+#else // Linux 4.14 / pre-5.10 SELinux Hide & Hideapps SU Stock Mask backend
+
+#include <linux/cred.h>
+#include <linux/gfp.h>
+#include <linux/jump_label.h>
+#include <linux/mm.h>
+#include <linux/mutex.h>
+#include <linux/string.h>
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
+
+#include <security.h>
+#include <ss/services.h>
+#include "extension/hideapps.h"
+#include "klog.h" // IWYU pragma: keep
+#include "policy/feature.h"
+
+static DEFINE_STATIC_KEY_FALSE(ksu_selinux_hide_414_key);
+static DEFINE_MUTEX(ksu_selinux_hide_414_mutex);
+static bool ksu_selinux_hide_414_enabled __read_mostly = false;
+static struct page *ksu_selinux_fake_status_page;
+
+static struct page *ksu_selinux_hide_ensure_fake_status_page(void)
+{
+    struct page *page = READ_ONCE(ksu_selinux_fake_status_page);
+    struct selinux_kernel_status *status;
+
+    if (likely(page))
+        return page;
+
+    mutex_lock(&ksu_selinux_hide_414_mutex);
+    page = ksu_selinux_fake_status_page;
+    if (!page) {
+        page = alloc_page(GFP_KERNEL | __GFP_ZERO);
+        if (page) {
+            status = page_address(page);
+            status->version = SELINUX_KERNEL_STATUS_VERSION;
+            status->sequence = 0;
+            status->enforcing = 1;
+            status->policyload = 0;
+            status->deny_unknown = !security_get_allow_unknown(&selinux_state);
+            smp_wmb();
+            WRITE_ONCE(ksu_selinux_fake_status_page, page);
+        }
+    }
+    mutex_unlock(&ksu_selinux_hide_414_mutex);
+    return page;
+}
+
+struct page *ksu_selinux_hide_get_fake_status_page(void)
+{
+    return ksu_selinux_hide_ensure_fake_status_page();
+}
+
+bool ksu_selinux_hide_should_mask_current(void)
+{
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SELINUX_MASK))
+        return true;
+
+    if (static_branch_unlikely(&ksu_selinux_hide_414_key)) {
+        uid_t uid = current_uid().val;
+
+        if (uid >= 10000 && !ksu_hideapps_is_manager_uid(uid))
+            return true;
+    }
+
+    return false;
+}
+
+bool ksu_selinux_hide_is_ctx_hidden(const char *ctx, size_t len)
+{
+    static const char *const ksu_types[] = {
+        "ksu",
+        "ksu_file",
+        "su",
+        "su_exec",
+        "magisk",
+        "magisk_file",
+        "kernelsu",
+        "kazesu",
+        "sukisu",
+        "apatch",
+    };
+    const char *p, *end, *type_start, *type_end;
+    size_t type_len, i;
+    int colons = 0;
+
+    if (!ctx || !len)
+        return false;
+
+    end = ctx + len;
+    while (end > ctx && (end[-1] == '\0' || end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' '))
+        end--;
+    if (end <= ctx)
+        return false;
+
+    /* Extract 3rd colon-separated field: user:role:type[:mls] */
+    p = ctx;
+    while (p < end && colons < 2) {
+        if (*p == ':')
+            colons++;
+        p++;
+    }
+    if (colons < 2 || p >= end)
+        return false;
+
+    type_start = p;
+    while (p < end && *p != ':' && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\0')
+        p++;
+    type_end = p;
+    type_len = (size_t)(type_end - type_start);
+    if (!type_len)
+        return false;
+
+    for (i = 0; i < ARRAY_SIZE(ksu_types); i++) {
+        size_t klen = strlen(ksu_types[i]);
+        if (type_len == klen && !memcmp(type_start, ksu_types[i], klen))
+            return true;
+    }
+
+#ifdef CONFIG_KSU_SUSFS
+    if (susfs_is_sus_type_name(type_start, type_len))
+        return true;
+#endif
+
+    return false;
+}
+
+static int ksu_selinux_hide_414_feature_get(u64 *value)
+{
+    *value = READ_ONCE(ksu_selinux_hide_414_enabled) ? 1ULL : 0ULL;
+    return 0;
+}
+
+static int ksu_selinux_hide_414_feature_set(u64 value)
+{
+    bool enable = value != 0;
+
+    mutex_lock(&ksu_selinux_hide_414_mutex);
+    WRITE_ONCE(ksu_selinux_hide_414_enabled, enable);
+    if (enable) {
+        if (!static_key_enabled(&ksu_selinux_hide_414_key))
+            static_branch_enable(&ksu_selinux_hide_414_key);
+    } else {
+        if (static_key_enabled(&ksu_selinux_hide_414_key))
+            static_branch_disable(&ksu_selinux_hide_414_key);
+    }
+    mutex_unlock(&ksu_selinux_hide_414_mutex);
+
+    if (enable)
+        (void)ksu_selinux_hide_ensure_fake_status_page();
+
+    pr_info("selinux_hide(4.14): set to %d\n", enable ? 1 : 0);
+    return 0;
+}
+
+static const struct ksu_feature_handler ksu_selinux_hide_414_handler = {
+    .feature_id = KSU_FEATURE_SELINUX_HIDE,
+    .name = "selinux_hide",
+    .get_handler = ksu_selinux_hide_414_feature_get,
+    .set_handler = ksu_selinux_hide_414_feature_set,
+};
 
 void ksu_selinux_hide_init(void)
 {
-    pr_info("selinux_hide: not supported on this kernel, feature disabled\n");
+    if (ksu_register_feature_handler(&ksu_selinux_hide_414_handler)) {
+        pr_err("Failed to register selinux_hide(4.14) feature handler\n");
+    } else {
+        pr_info("selinux_hide(4.14): initialized stock-mask backend\n");
+    }
 }
 
 void ksu_selinux_hide_exit(void)
 {
+    struct page *page;
+
+    ksu_unregister_feature_handler(KSU_FEATURE_SELINUX_HIDE);
+    mutex_lock(&ksu_selinux_hide_414_mutex);
+    if (static_key_enabled(&ksu_selinux_hide_414_key))
+        static_branch_disable(&ksu_selinux_hide_414_key);
+    page = ksu_selinux_fake_status_page;
+    ksu_selinux_fake_status_page = NULL;
+    mutex_unlock(&ksu_selinux_hide_414_mutex);
+    if (page)
+        __free_page(page);
 }
 
 void ksu_selinux_hide_drop_backup_if_unused(void)
@@ -1591,10 +1768,12 @@ void ksu_selinux_hide_drop_backup_if_unused(void)
 
 void ksu_selinux_hide_handle_second_stage(void)
 {
+    (void)ksu_selinux_hide_ensure_fake_status_page();
 }
 
 void ksu_selinux_hide_handle_post_fs_data(void)
 {
+    (void)ksu_selinux_hide_ensure_fake_status_page();
 }
 
 #endif

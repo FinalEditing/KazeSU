@@ -13,6 +13,7 @@
 
 #include "uapi/supercall.h"
 #include "extension/extension.h"
+#include "extension/hideapps.h"
 #include "supercall/internal.h"
 #include "arch.h"
 #include "util.h"
@@ -120,6 +121,9 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user 
     if (magic1 != KSU_INSTALL_MAGIC1)
         return -EINVAL;
 
+    if (ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT))
+        return -EINVAL;
+
 #ifdef CONFIG_KSU_DEBUG
     pr_info("sys_reboot: intercepted call! magic: 0x%x magic2: 0x%x\n", magic1, magic2);
 #endif
@@ -142,7 +146,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user 
 #ifdef CONFIG_KSU_SUSFS
     if (magic2 == SUSFS_MAGIC) {
         if (current_uid().val != 0)
-            return 0;
+            return -EINVAL;
         if (!arg || !*arg)
             return -EINVAL;
         return ksu_handle_susfs_cmd(cmd, arg);

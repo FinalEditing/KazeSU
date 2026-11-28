@@ -22,6 +22,7 @@
 #include "hook/tp_marker.h"
 #include "feature/kernel_umount.h"
 #include "feature/mount_hide.h"
+#include "extension/hideapps.h"
 #include "selinux/selinux.h"
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs_def.h>
@@ -77,6 +78,9 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
 #endif
 
     if (unlikely(is_uid_manager(new_uid))) {
+#ifdef CONFIG_KSU_SUSFS
+        ksu_clear_current_hideapp();
+#endif
         ksu_allow_reboot_seccomp();
 #ifdef CONFIG_KSU_TRACEPOINT_HOOK
         spin_lock_irq(&current->sighand->siglock);
@@ -90,6 +94,24 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
         ksu_install_fd();
         return 0;
     }
+
+    if (unlikely(ksu_hideapps_is_uid_hidden(new_uid))) {
+        set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
+#ifdef CONFIG_KSU_TRACEPOINT_HOOK
+        ksu_clear_task_tracepoint_flag_if_needed(current);
+#endif
+#ifdef CONFIG_KSU_SUSFS
+        ksu_set_current_hideapp();
+        susfs_set_current_proc_no_su();
+        susfs_set_current_proc_umounted();
+#endif
+        ksu_handle_umount(old_uid, new_uid);
+        return 0;
+    }
+
+#ifdef CONFIG_KSU_SUSFS
+    ksu_clear_current_hideapp();
+#endif
 
     if (ksu_is_allow_uid_for_current(new_uid)) {
         ksu_allow_reboot_seccomp();
