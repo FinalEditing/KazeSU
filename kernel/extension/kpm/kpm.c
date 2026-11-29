@@ -7,12 +7,16 @@
 #include <linux/string.h>
 #include <linux/uaccess.h>
 #include <linux/kernel.h>
+#include <linux/version.h>
 #ifdef CONFIG_ARM64
 #include <asm/ptrace.h>
 #endif
 #include "infra/symbol_resolver.h"
 #include "kpm.h"
 #include "bridge.h"
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#include "kpm_internal.h"
+#endif
 
 #define KPM_NAME_LEN 32
 #define KPM_ARGS_LEN 1024
@@ -24,7 +28,9 @@
 long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
                               unsigned long a3, unsigned long a4)
 {
-#ifdef CONFIG_ARM64
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+    return kpm_runtime_dispatch(op, a1, a2, a3, a4);
+#elif defined(CONFIG_ARM64)
     typedef long (*handler_t)(const struct pt_regs *);
     static handler_t handler;
     struct pt_regs regs = { 0 };
@@ -128,8 +134,7 @@ static int handle_kpm(const struct ksu_kpm_cmd *cmd)
         if (!buf) return -ENOMEM;
         args = buf + size;
         rc = copy_string(buf, arg1, size, false);
-        if (!rc) rc = copy_string(args, arg2, KPM_ARGS_LEN,
-                                  cmd->control_code == SUKISU_KPM_LOAD);
+        if (!rc) rc = copy_string(args, arg2, KPM_ARGS_LEN, true);
         if (!rc) rc = sukisu_kpm_bridge(cmd->control_code, (unsigned long)buf,
                                         (unsigned long)args, 0, 0);
         kfree(buf);
@@ -179,7 +184,11 @@ int do_kpm(void __user *arg)
     int result;
     /* Called only through the manager_or_root-authorized extension ioctl. */
     if (copy_from_user(&cmd, arg, sizeof(cmd))) return -EFAULT;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
     if (!access_ok(u64_to_user_ptr(cmd.result_code), sizeof(result))) return -EFAULT;
+#else
+    if (!access_ok(VERIFY_WRITE, u64_to_user_ptr(cmd.result_code), sizeof(result))) return -EFAULT;
+#endif
     result = handle_kpm(&cmd);
     return copy_to_user(u64_to_user_ptr(cmd.result_code), &result, sizeof(result)) ? -EFAULT : 0;
 }

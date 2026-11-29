@@ -107,8 +107,8 @@ int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
 
     // if there isn't any module mounted or kernel umount is disabled, skip umount
     // unless the target is explicitly protected by Hideapps SU force-hide.
-    bool hideapp_force = ksu_hideapps_is_uid_hidden(new_uid) &&
-                         ksu_hideapps_is_current_hidden(KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE);
+    bool hideapp_force = ksu_hideapps_is_uid_hidden_with_flag(
+        new_uid, KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE);
     if (!hideapp_force && (!ksu_module_mounted || !ksu_kernel_umount_enabled)) {
         goto skip_umount_task;
     }

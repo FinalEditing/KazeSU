@@ -140,6 +140,16 @@ kernelsu-objs += extension/kpm/kpm.o
 kernelsu-objs += extension/kpm/compact.o
 kernelsu-objs += extension/kpm/super_access.o
 
+# Native in-kernel KPM runtime for ARM64 pre-4.19 kernels (no kpimg/kptools).
+ifeq ($(CONFIG_ARM64),y)
+ifeq ($(shell test \( $(VERSION) -lt 4 -o \( $(VERSION) -eq 4 -a $(PATCHLEVEL) -lt 19 \) \) && echo y),y)
+kernelsu-objs += extension/kpm/kpm_loader.o
+kernelsu-objs += extension/kpm/kpm_hook.o
+kernelsu-objs += extension/kpm/kpm_transit.o
+kernelsu-objs += extension/kpm/kp_compat.o
+endif
+endif
+
 # Vendor backports may change these fields independently of LINUX_VERSION_CODE.
 # Inspect the actual target source header, not the host kernel or KMI label.
 ksu_netlink_cfg := $(shell sed -n '/struct netlink_kernel_cfg {/,/^};/p' $(srctree)/include/linux/netlink.h)
@@ -148,6 +158,9 @@ ccflags-y += -DKSU_NETLINK_CFG_HAS_CB_MUTEX=1
 endif
 ifneq ($(findstring compare,$(ksu_netlink_cfg)),)
 ccflags-y += -DKSU_NETLINK_CFG_HAS_COMPARE=1
+endif
+ifeq ($(shell grep -q "struct pid[[:space:]]*\*thread_pid;" $(srctree)/include/linux/sched.h; echo $$?),0)
+ccflags-y += -DKSU_TASK_STRUCT_HAS_THREAD_PID=1
 endif
 endif
 # kpm.c provides the extension glue (ksu_extension_kpm_*), referenced
@@ -270,7 +283,7 @@ git_branch       = $(if $(strip $(KSU_BUILD_REF)),$(KSU_BUILD_REF),$(shell cd $(
 # VERSION_BASE (30000). The manager derives its versionCode from
 # `rev-list --count HEAD`, so fall back to that: kernel and manager must report
 # the same build number or the manager flags a version mismatch.
-git_commit_count = $(shell cd $(KSU_SRC) && { $(GIT_BIN) rev-list --count $(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count origin/$(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count HEAD 2>/dev/null; })
+git_commit_count = $(shell cd $(KSU_SRC) && { $(GIT_BIN) rev-list --count HEAD 2>/dev/null || $(GIT_BIN) rev-list --count $(REPO_BRANCH) 2>/dev/null || $(GIT_BIN) rev-list --count origin/$(REPO_BRANCH) 2>/dev/null; })
 git_latest_tag   = $(shell cd $(KSU_SRC) && $(GIT_BIN) describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//')
 
 $(shell cd $(KSU_SRC) 2>/dev/null && [ -f ../.git/shallow ] && $(GIT_BIN) fetch --unshallow 2>/dev/null)

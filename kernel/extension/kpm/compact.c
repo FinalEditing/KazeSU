@@ -29,6 +29,9 @@
 #include "compact.h"
 #include "policy/allowlist.h"
 #include "manager/manager_identity.h"
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#include "kpm_internal.h"
+#endif
 
 static int sukisu_is_su_allow_uid(uid_t uid)
 {
@@ -85,6 +88,15 @@ unsigned long sukisu_compact_find_symbol(const char *name)
     int i;
     unsigned long addr;
 
+    if (!name || !name[0])
+        return 0;
+
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+    addr = kp_compat_lookup_symbol(name);
+    if (addr)
+        return addr;
+#endif
+
     for (i = 0;
          i < (sizeof(address_symbol) / sizeof(struct CompactAddressSymbol));
          i++) {
@@ -97,6 +109,12 @@ unsigned long sukisu_compact_find_symbol(const char *name)
     addr = find_kernel_symbol_exact(name);
     if (addr)
         return addr;
+
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+    addr = kp_compat_lookup_by_suffix(name);
+    if (addr)
+        return addr;
+#endif
 
     return 0;
 }

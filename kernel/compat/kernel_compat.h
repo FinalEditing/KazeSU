@@ -177,13 +177,21 @@ static inline long ksu_copy_from_user_nofault(void *to, const void __user *from,
     mm_segment_t old_fs = get_fs();
     long ret;
 
-    set_fs(KERNEL_DS);
+    set_fs(USER_DS);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
+    if (!access_ok(from, n)) {
+#else
+    if (!access_ok(VERIFY_READ, from, n)) {
+#endif
+        set_fs(old_fs);
+        return -EFAULT;
+    }
     pagefault_disable();
     ret = __copy_from_user_inatomic(to, from, n);
     pagefault_enable();
     set_fs(old_fs);
 
-    return ret;
+    return ret ? -EFAULT : 0;
 }
 
 static inline long ksu_copy_to_user_nofault(void __user *to, const void *from, unsigned long n)
@@ -191,13 +199,21 @@ static inline long ksu_copy_to_user_nofault(void __user *to, const void *from, u
     mm_segment_t old_fs = get_fs();
     long ret;
 
-    set_fs(KERNEL_DS);
+    set_fs(USER_DS);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
+    if (!access_ok(to, n)) {
+#else
+    if (!access_ok(VERIFY_WRITE, to, n)) {
+#endif
+        set_fs(old_fs);
+        return -EFAULT;
+    }
     pagefault_disable();
     ret = __copy_to_user_inatomic(to, from, n);
     pagefault_enable();
     set_fs(old_fs);
 
-    return ret;
+    return ret ? -EFAULT : 0;
 }
 #endif
 
@@ -213,6 +229,16 @@ static inline long ksu_copy_from_user_retry(void *to, const void __user *from, u
         return ret;
 
     return copy_from_user(to, from, count);
+}
+
+static inline long ksu_copy_to_user_retry(void __user *to, const void *from, unsigned long count)
+{
+    long ret = ksu_copy_to_user_nofault(to, from, count);
+
+    if (likely(!ret))
+        return ret;
+
+    return copy_to_user(to, from, count);
 }
 
 extern ssize_t ksu_kernel_read_compat(struct file *p, void *buf, size_t count, loff_t *pos);

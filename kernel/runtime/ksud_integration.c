@@ -584,10 +584,10 @@ static void ksu_adjust_init_rc_size(void __user *st_size_ptr, size_t size_len)
     if (!st_size_ptr)
         return;
 
-    if (!ksu_copy_from_user_nofault(&size, st_size_ptr, size_len)) {
+    if (!ksu_copy_from_user_retry(&size, st_size_ptr, size_len)) {
         new_size = size + extra;
         pr_info("adding rc len: %ld -> %ld (static=%zu module=%zu)\n", size, new_size, ksu_rc_len, module_rc_len);
-        if (!ksu_copy_to_user_nofault(st_size_ptr, &new_size, size_len)) {
+        if (!ksu_copy_to_user_retry(st_size_ptr, &new_size, size_len)) {
             pr_info("added rc len\n");
         } else {
             pr_err("add rc len failed: statbuf 0x%lx\n", (unsigned long)st_size_ptr);

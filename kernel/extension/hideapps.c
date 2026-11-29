@@ -221,6 +221,17 @@ bool ksu_hideapps_is_uid_hidden(uid_t uid)
     return hidden;
 }
 
+bool ksu_hideapps_is_uid_hidden_with_flag(uid_t uid, u32 flag)
+{
+    if (!static_branch_unlikely(&ksu_hideapps_active_key))
+        return false;
+
+    if (flag && !(READ_ONCE(ksu_hideapps_flags) & flag))
+        return false;
+
+    return ksu_hideapps_is_uid_hidden(uid);
+}
+
 bool ksu_hideapps_is_current_hidden(u32 flag)
 {
     if (!static_branch_unlikely(&ksu_hideapps_active_key))

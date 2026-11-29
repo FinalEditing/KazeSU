@@ -13,6 +13,7 @@ struct task_struct;
 
 /* Fast, lockless RCU hot-path queries (safe in atomic / tasklist_lock contexts). */
 bool ksu_hideapps_is_uid_hidden(uid_t uid);
+bool ksu_hideapps_is_uid_hidden_with_flag(uid_t uid, u32 flag);
 bool ksu_hideapps_is_current_hidden(u32 flag);
 bool ksu_hideapps_is_manager_uid(uid_t uid);
 bool ksu_hideapps_is_manager_or_ksu_task(struct task_struct *task);

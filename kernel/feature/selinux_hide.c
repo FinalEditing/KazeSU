@@ -1626,7 +1626,21 @@ static struct page *ksu_selinux_hide_ensure_fake_status_page(void)
 
 struct page *ksu_selinux_hide_get_fake_status_page(void)
 {
+    struct selinux_state *stock = selinux_ksu_get_stock_state();
+
+    if (likely(stock)) {
+        struct page *page = selinux_kernel_status_page(stock);
+
+        if (likely(page))
+            return page;
+    }
+
     return ksu_selinux_hide_ensure_fake_status_page();
+}
+
+bool ksu_selinux_hide_is_enabled(void)
+{
+    return static_branch_unlikely(&ksu_selinux_hide_414_key);
 }
 
 bool ksu_selinux_hide_should_mask_current(void)
@@ -1644,11 +1658,33 @@ bool ksu_selinux_hide_should_mask_current(void)
     return false;
 }
 
+struct selinux_state *ksu_selinux_hide_get_effective_state(struct selinux_state *real_state)
+{
+    if (ksu_selinux_hide_should_mask_current()) {
+        struct selinux_state *stock = selinux_ksu_get_stock_state();
+
+        if (likely(stock))
+            return stock;
+    }
+
+    return real_state;
+}
+
+bool ksu_selinux_hide_is_sid_nonstock(struct selinux_state *real_state, u32 sid)
+{
+    return selinux_ksu_is_sid_nonstock(real_state, sid);
+}
+
 bool ksu_selinux_hide_is_ctx_hidden(const char *ctx, size_t len)
 {
     static const char *const ksu_types[] = {
         "ksu",
         "ksu_file",
+        "zygisk_file",
+        "adbroot",
+        "adbroot_exec",
+        "adbroot_service",
+        "adbroot_data_file",
         "su",
         "su_exec",
         "magisk",

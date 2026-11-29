@@ -56,7 +56,7 @@ static int slow_avc_audit_pre_handler(struct kprobe *p, struct pt_regs *regs)
     tsid = (u32 *)&PT_REGS_PARM3(regs);
 #endif
 
-    if (*tsid == su_sid || *tsid == ksu_sid) {
+    if ((su_sid && *tsid == su_sid) || *tsid == ksu_sid) {
         pr_info_ratelimited("avc_spoof: replace tsid %u with %u\n", *tsid, priv_app_sid);
         *tsid = priv_app_sid;
     }
@@ -101,10 +101,11 @@ static int get_avc_sids(void)
 
     ret = security_secctx_to_secid("u:r:su:s0", strlen("u:r:su:s0"), &su_sid);
     if (ret) {
-        pr_info("avc_spoof: su SID not found\n");
-        return ret;
+        su_sid = 0;
+        pr_info("avc_spoof: su SID not found (optional)\n");
+    } else {
+        pr_info("avc_spoof: su SID: %u\n", su_sid);
     }
-    pr_info("avc_spoof: su SID: %u\n", su_sid);
 
     ret = security_secctx_to_secid("u:r:ksu:s0", strlen("u:r:ksu:s0"), &ksu_sid);
     if (ret) {
