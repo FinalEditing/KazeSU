@@ -343,7 +343,7 @@ fn prepare_work(work: &Path) -> Result<()> {
     cleanup_work(work);
     std::fs::create_dir_all(work).with_context(|| format!("create {}", work.display()))?;
     raw_mount(
-        Some(Path::new("tmpfs")),
+        Some(Path::new("KSU")),
         work,
         Some("tmpfs"),
         0,
@@ -671,7 +671,7 @@ fn overlay_top(
     upper_dir: &Path,
     work_dir: &Path,
     target: &Path,
-) -> Result<bool> {
+) -> Result<Option<PathBuf>> {
     let target = resolve_target(target);
     match node.kind {
         NodeKind::Directory => {
@@ -680,7 +680,7 @@ fn overlay_top(
                     "{label}: overlay target {} is not a directory, skipping",
                     target.display()
                 );
-                return Ok(false);
+                return Ok(None);
             }
             std::fs::create_dir_all(work_dir)
                 .with_context(|| format!("create workdir {}", work_dir.display()))?;
@@ -691,7 +691,7 @@ fn overlay_top(
                 work_dir.display(),
             );
             raw_mount(
-                Some(Path::new("overlay")),
+                Some(Path::new("KSU")),
                 &target,
                 Some("overlay"),
                 0,
@@ -704,32 +704,32 @@ fn overlay_top(
                 upper_dir.display(),
                 target.display()
             );
-            Ok(true)
+            Ok(Some(target))
         }
         NodeKind::File => {
             let Some(src) = node.source.as_ref() else {
-                return Ok(false);
+                return Ok(None);
             };
             if !target.is_file() {
                 warn!(
                     "{label}: file target {} is missing or not a file, skipping",
                     target.display()
                 );
-                return Ok(false);
+                return Ok(None);
             }
             bind_mount(src, &target)?;
             remount_readonly(&target, true);
             info!("bind-mounted {} -> {}", src.display(), target.display());
-            Ok(true)
+            Ok(Some(target))
         }
         NodeKind::Symlink => {
             warn!("{label}: replacing a root path with a symlink is not supported, skipping");
-            Ok(false)
+            Ok(None)
         }
         NodeKind::Whiteout => {
             if target.is_dir() {
                 raw_mount(
-                    Some(Path::new("tmpfs")),
+                    Some(Path::new("KSU")),
                     &target,
                     Some("tmpfs"),
                     0,
@@ -738,19 +738,19 @@ fn overlay_top(
                 make_private(&target);
                 remount_readonly(&target, false);
                 info!("hid {} with an empty tmpfs", target.display());
-                Ok(true)
+                Ok(Some(target))
             } else {
                 warn!(
                     "{label}: cannot hide non-directory target {}",
                     target.display()
                 );
-                Ok(false)
+                Ok(None)
             }
         }
     }
 }
 
-fn run_overlay_mount(root: &Node) -> Result<()> {
+fn run_overlay_mount(root: &Node) -> Result<usize> {
     let work = Path::new(defs::KAZE_MOUNT_WORK_DIR);
     prepare_work(work)?;
 
@@ -790,7 +790,7 @@ fn run_overlay_mount(root: &Node) -> Result<()> {
         return Err(e);
     }
 
-    let mut mounted = 0usize;
+    let mut mounted_targets: Vec<PathBuf> = Vec::new();
     if let Some(system) = root.children.get("system") {
         for (name, node) in &system.children {
             if node.kind == NodeKind::Directory && node.children.is_empty() && !node.replace {
@@ -800,8 +800,8 @@ fn run_overlay_mount(root: &Node) -> Result<()> {
             let upper_dir = upper.join("system").join(name);
             let work_dir = overlay_work.join("system").join(name);
             match overlay_top(name, node, &upper_dir, &work_dir, &target) {
-                Ok(true) => mounted += 1,
-                Ok(false) => {}
+                Ok(Some(resolved)) => mounted_targets.push(resolved),
+                Ok(None) => {}
                 Err(e) => warn!("system/{name}: overlay mount failed: {e:#}"),
             }
         }
@@ -817,18 +817,22 @@ fn run_overlay_mount(root: &Node) -> Result<()> {
         let upper_dir = upper.join(name);
         let work_dir = overlay_work.join(name);
         match overlay_top(name, node, &upper_dir, &work_dir, &target) {
-            Ok(true) => mounted += 1,
-            Ok(false) => {}
+            Ok(Some(resolved)) => mounted_targets.push(resolved),
+            Ok(None) => {}
             Err(e) => warn!("{name}: overlay mount failed: {e:#}"),
         }
     }
 
-    if mounted == 0 {
+    if mounted_targets.is_empty() {
         cleanup_work(work);
         bail!("no overlay could be mounted");
     }
+    for path in &mounted_targets {
+        kagami_umount_register(path, true);
+    }
+    let mounted = mounted_targets.len();
     info!("overlay-backed KazeMount staged {mounted} top-level mount(s)");
-    Ok(())
+    Ok(mounted)
 }
 
 fn mount_mirror(source: &Path, stage: &Path) -> Result<()> {
@@ -1202,7 +1206,7 @@ fn kagami_unmount_previous() -> Result<()> {
     Ok(())
 }
 
-fn run_bind_mount(root: &Node, kagami: bool) -> Result<()> {
+fn run_bind_mount(root: &Node, kagami: bool) -> Result<usize> {
     let work = Path::new(defs::KAZE_MOUNT_WORK_DIR);
     if kagami
         && let Err(error) = kagami_unmount_previous()
@@ -1219,8 +1223,12 @@ fn run_bind_mount(root: &Node, kagami: bool) -> Result<()> {
         } else {
             kagami_rollback(&committed);
         }
+    } else if result.is_ok() {
+        for path in &committed {
+            kagami_umount_register(path, true);
+        }
     }
-    result
+    result.map(|()| committed.len())
 }
 
 /// Run the built-in KazeMount pass with the requested mechanism.
@@ -1230,7 +1238,7 @@ fn run_bind_mount(root: &Node, kagami: bool) -> Result<()> {
 ///
 /// # Errors
 /// Returns an error when the selected mechanism cannot mount anything.
-pub fn run(backend: Backend) -> Result<()> {
+pub fn run(backend: Backend) -> Result<usize> {
     // Mounts must be visible system-wide: join init's mount namespace.
     // Best-effort: post-fs-data normally already runs there.
     if let Err(e) = switch_mnt_ns(1) {
@@ -1239,13 +1247,13 @@ pub fn run(backend: Backend) -> Result<()> {
 
     let Some(root) = collect_modules()? else {
         info!("KazeMount: no mountable modules");
-        return Ok(());
+        return Ok(0);
     };
 
     if backend == Backend::Kagami {
-        run_bind_mount(&root, true).context("Kagami-backed KazeMount failed")?;
-        info!("KazeMount pass complete (requested kagami, engine kagami)");
-        return Ok(());
+        let count = run_bind_mount(&root, true).context("Kagami-backed KazeMount failed")?;
+        info!("KazeMount pass complete (requested kagami, engine kagami, targets {count})");
+        return Ok(count);
     }
 
     let overlay_available = match backend {
@@ -1257,22 +1265,26 @@ pub fn run(backend: Backend) -> Result<()> {
     }
 
     let mut used_overlay = false;
+    let mut mounted_count = 0usize;
     if overlay_available {
         match run_overlay_mount(&root) {
-            Ok(()) => used_overlay = true,
+            Ok(count) => {
+                used_overlay = true;
+                mounted_count = count;
+            }
             Err(e) => {
                 warn!("overlay backend unavailable ({e:#}); falling back to bind mounts");
             }
         }
     }
     if !used_overlay {
-        run_bind_mount(&root, false).context("bind-backed KazeMount failed")?;
+        mounted_count = run_bind_mount(&root, false).context("bind-backed KazeMount failed")?;
     }
 
     info!(
-        "KazeMount pass complete (requested {}, engine {})",
+        "KazeMount pass complete (requested {}, engine {}, targets {mounted_count})",
         backend.as_str(),
         if used_overlay { "overlayfs" } else { "bind" }
     );
-    Ok(())
+    Ok(mounted_count)
 }

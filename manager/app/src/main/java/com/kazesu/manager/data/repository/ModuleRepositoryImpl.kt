@@ -43,15 +43,15 @@ class ModuleRepositoryImpl : ModuleRepository {
                         enabled = obj.getBoolean("enabled"),
                         update = obj.optBoolean("update"),
                         remove = obj.getBoolean("remove"),
-                        updateJson = obj.optString("updateJson"),
+                        updateJson = if (obj.isNull("updateJson")) "" else obj.optString("updateJson"),
                         hasWebUi = obj.optBoolean("web"),
                         hasActionScript = obj.optBoolean("action"),
                         metamodule = (obj.optInt("metamodule") != 0) || obj.optBoolean("metamodule"),
                         zygisk = (obj.optInt("zygisk") != 0) || obj.optBoolean("zygisk"),
-                        actionIconPath = obj.optString("actionIcon").takeIf { it.isNotBlank() },
-                        webUiIconPath = obj.optString("webuiIcon").takeIf { it.isNotBlank() },
-                        preinit = obj.optString("preinit"),
-                        bannerPath = obj.optString("banner").takeIf { it.isNotBlank() },
+                        actionIconPath = if (obj.isNull("actionIcon")) null else obj.optString("actionIcon").takeIf { it.isNotBlank() },
+                        webUiIconPath = if (obj.isNull("webuiIcon")) null else obj.optString("webuiIcon").takeIf { it.isNotBlank() },
+                        preinit = if (obj.isNull("preinit")) "" else obj.optString("preinit"),
+                        bannerPath = if (obj.isNull("banner")) null else obj.optString("banner").takeIf { it.isNotBlank() },
                         suppressedByBuiltin = obj.optBoolean("suppressed_by_builtin")
                     )
                 }.toList()

@@ -433,13 +433,16 @@ fn fallback_to_builtin(
     let result = engine::run(engine::Backend::Auto);
     clear_inflight();
     match result {
-        Ok(()) => {
+        Ok(count) => {
+            if count > 0 {
+                crate::ksucalls::report_module_mounted();
+            }
             record(
                 boot_id,
                 configured,
                 Provider::Overlay,
-                "mounted",
-                None,
+                if count > 0 { "mounted" } else { "noop" },
+                Some(count),
                 None,
                 Some((warning, warning_code)),
             );
@@ -547,17 +550,23 @@ pub fn run_boot_pass() -> Result<()> {
             let result = engine::run(backend);
             clear_inflight();
             match result {
-                Ok(()) => {
+                Ok(count) => {
+                    if count > 0 {
+                        crate::ksucalls::report_module_mounted();
+                    }
                     record(
                         &boot_id,
                         configured,
                         configured,
-                        "mounted",
-                        None,
+                        if count > 0 { "mounted" } else { "noop" },
+                        Some(count),
                         None,
                         None,
                     );
-                    info!("KazeMount: built-in {} engine completed", configured.as_str());
+                    info!(
+                        "KazeMount: built-in {} engine completed ({count} target(s))",
+                        configured.as_str()
+                    );
                     Ok(())
                 }
                 Err(error) => {
@@ -580,6 +589,9 @@ pub fn run_boot_pass() -> Result<()> {
             clear_inflight();
             match result {
                 Ok(injection) => {
+                    if injection.applied > 0 {
+                        crate::ksucalls::report_module_mounted();
+                    }
                     let result = if injection.applied == 0 {
                         "noop"
                     } else {
@@ -612,13 +624,16 @@ pub fn run_boot_pass() -> Result<()> {
                         "NoMount unavailable ({error:#}); mounted with the built-in engine"
                     );
                     match fallback {
-                        Ok(()) => {
+                        Ok(count) => {
+                            if count > 0 {
+                                crate::ksucalls::report_module_mounted();
+                            }
                             record(
                                 &boot_id,
                                 configured,
                                 Provider::Overlay,
-                                "mounted",
-                                None,
+                                if count > 0 { "mounted" } else { "noop" },
+                                Some(count),
                                 None,
                                 Some((warning, "nomount_fallback")),
                             );
@@ -661,6 +676,9 @@ pub fn run_metamodule_mount() -> Result<()> {
     let result = metamodule::exec_mount_script(defs::MODULE_DIR);
     match result {
         Ok(()) => {
+            if has_script {
+                crate::ksucalls::report_module_mounted();
+            }
             record(
                 &boot_id,
                 provider,

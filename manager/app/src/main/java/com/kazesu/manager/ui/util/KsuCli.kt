@@ -1590,19 +1590,22 @@ data class BuiltinZygiskConfig(
     val logLevel: String = "info",
 )
 
+private fun org.json.JSONObject.optCleanString(key: String, fallback: String = ""): String =
+    if (!has(key) || isNull(key)) fallback else optString(key, fallback)
+
 fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
     return runCatching {
         val shell = getRootShell()
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk config get").trim()
         val json = org.json.JSONObject(out)
         BuiltinZygiskConfig(
-            anonymousMemory = json.optString("anonymous_memory") == "1",
-            customLinker = json.optString("custom_linker") == "1",
-            pltEngine = json.optString("plt_engine", "bytehook").ifEmpty { "bytehook" },
-            denylistMode = json.optString("denylist_mode", "0").ifEmpty { "0" },
-            crashProtection = json.optString("crash_protection", "1") != "0",
-            dmesgLog = json.optString("dmesg_log") == "1",
-            logLevel = json.optString("log_level", "info").ifEmpty { "info" },
+            anonymousMemory = json.optCleanString("anonymous_memory") == "1",
+            customLinker = json.optCleanString("custom_linker") == "1",
+            pltEngine = json.optCleanString("plt_engine", "bytehook").ifEmpty { "bytehook" },
+            denylistMode = json.optCleanString("denylist_mode", "0").ifEmpty { "0" },
+            crashProtection = json.optCleanString("crash_protection", "1") != "0",
+            dmesgLog = json.optCleanString("dmesg_log") == "1",
+            logLevel = json.optCleanString("log_level", "info").ifEmpty { "info" },
         )
     }.getOrDefault(BuiltinZygiskConfig())
 }
@@ -1629,8 +1632,8 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
             (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.let { zygote ->
                     ZygoteAbiStatus(
-                        abi = zygote.optString("abi", ""),
-                        status = zygote.optString("status", ""),
+                        abi = zygote.optCleanString("abi", ""),
+                        status = zygote.optCleanString("status", ""),
                     )
                 }
             }
@@ -1646,14 +1649,14 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
             zygotes = zygotes,
             monitor = json.optJSONObject("monitor")?.toZygiskProcess(),
             daemons = daemons,
-            version = json.optString("version", ""),
+            version = json.optCleanString("version", ""),
         )
     }.getOrDefault(BuiltinZygiskStatus())
 }
 
 private fun org.json.JSONObject.toZygiskProcess(): ZygiskProcess =
     ZygiskProcess(
-        name = optString("name", ""),
+        name = optCleanString("name", ""),
         pid = optInt("pid", 0),
     )
 
@@ -1725,21 +1728,21 @@ fun getInjectedZygiskModules(): List<InjectedZygiskModule> {
 
 private fun org.json.JSONObject.toInjectedZygiskModule(): InjectedZygiskModule =
     InjectedZygiskModule(
-        id = optString("id", ""),
-        name = optString("name", ""),
-        version = optString("version", ""),
-        type = optString("type", "zygisk"),
+        id = optCleanString("id", ""),
+        name = optCleanString("name", ""),
+        version = optCleanString("version", ""),
+        type = optCleanString("type", "zygisk"),
         abi = optJSONArray("abi").toStringList(),
         targets = optJSONArray("targets").toStringList(),
         companion = optBoolean("companion", false),
-        state = optString("state", "unknown"),
+        state = optCleanString("state", "unknown"),
         processes = optJSONArray("processes")?.let { array ->
             (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.let { process ->
                     InjectedZygiskProcess(
-                        name = process.optString("name", ""),
+                        name = process.optCleanString("name", ""),
                         pid = process.optInt("pid", 0),
-                        kind = process.optString("kind", ""),
+                        kind = process.optCleanString("kind", ""),
                     )
                 }
             }
@@ -1749,15 +1752,17 @@ private fun org.json.JSONObject.toInjectedZygiskModule(): InjectedZygiskModule =
 private fun org.json.JSONArray?.toStringList(): List<String> =
     this?.let { array ->
         (0 until array.length()).mapNotNull { index ->
-            array.optString(index).ifEmpty { null }
+            if (array.isNull(index)) null else array.optString(index).ifEmpty { null }
         }
     }.orEmpty()
 
 fun setBuiltinZygiskEnabled(enabled: Boolean): Boolean {
-    val shell = getRootShell()
     val action = if (enabled) "on" else "off"
-    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk $action").trim()
-    return out == "true"
+    return runCatching {
+        withNewRootShell(globalMnt = true) {
+            ShellUtils.fastCmd(this, "${getKsuDaemonPath()} kazezygisk $action").trim() == "true"
+        }
+    }.getOrDefault(false)
 }
 
 /// The id ksud uses for the embedded implementation in `zygisk switch`.
@@ -1767,12 +1772,12 @@ const val BUILTIN_ZYGISK_TARGET = "builtin"
 /// is userspace only, so it takes effect at once and returns whether ksud accepted it.
 fun switchToZygisk(target: String): Boolean {
     return runCatching {
-        val shell = getRootShell()
-        val out = ShellUtils.fastCmd(
-            shell,
-            "${getKsuDaemonPath()} kazezygisk switch ${target.ksudShellArg()}"
-        ).trim()
-        out == "true"
+        withNewRootShell(globalMnt = true) {
+            ShellUtils.fastCmd(
+                this,
+                "${getKsuDaemonPath()} kazezygisk switch ${target.ksudShellArg()}"
+            ).trim() == "true"
+        }
     }.getOrDefault(false)
 }
 
@@ -1796,10 +1801,10 @@ fun getZygiskImplementationInfo(): ZygiskImplementationInfo {
         val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk info").trim()
         val json = org.json.JSONObject(out)
         ZygiskImplementationInfo(
-            state = json.optString("state", "none"),
-            id = json.optString("id", ""),
-            name = json.optString("name", ""),
-            version = json.optString("version", ""),
+            state = json.optCleanString("state", "none"),
+            id = json.optCleanString("id", ""),
+            name = json.optCleanString("name", ""),
+            version = json.optCleanString("version", ""),
             providers = json.optJSONArray("providers").toStringList(),
         )
     }.getOrDefault(ZygiskImplementationInfo())
@@ -1839,8 +1844,8 @@ fun getZygiskHealth(): ZygiskHealth {
             monitorRunning = json.optBoolean("monitor_running", false),
             daemonRunning = json.optBoolean("daemon_running", false),
             zygoteInjected = json.optBoolean("zygote_injected", false),
-            lastStatus = last?.optString("status", "").orEmpty(),
-            lastReason = last?.optString("reason", "").orEmpty(),
+            lastStatus = last?.optCleanString("status", "").orEmpty(),
+            lastReason = last?.optCleanString("reason", "").orEmpty(),
             lastTimestamp = last?.optLong("timestamp", 0) ?: 0,
             monitorPid = json.optInt("monitor_pid", 0),
         )

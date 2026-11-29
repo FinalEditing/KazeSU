@@ -245,6 +245,12 @@ pub fn install(libadbroot: Option<PathBuf>, data_path: Option<PathBuf>) -> Resul
 
     link_ksud_to_bin()?;
 
+    // Clear any stale boot-guard latch once a ksud with embedded KazeZygisk assets
+    // is installed so upgrading from a payload-less build recovers cleanly on next boot.
+    if assets::get_asset_data("kazezygiskd").is_ok() {
+        crate::kazezygisk::clear_guard_latch();
+    }
+
     if let Some(libadbroot) = libadbroot {
         ensure_dir_exists(defs::LIBRARY_DIR)?;
         let _ = std::fs::remove_file(defs::LIBADBROOT_PATH);

@@ -134,13 +134,17 @@ fun KazeMountMaterial(
                     }
                 }
             }
-            status.runtime?.warning?.takeIf { it.isNotBlank() }?.let { warning ->
+            val runtimeAlert = listOfNotNull(
+                status.runtime?.warning?.takeIf { it.isNotBlank() },
+                status.runtime?.error?.takeIf { it.isNotBlank() },
+            ).distinct().joinToString("\n")
+            if (runtimeAlert.isNotBlank()) {
                 item {
                     TonalCard(
                         modifier = Modifier.fillMaxWidth(),
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                     ) {
-                        Text(text = warning, modifier = Modifier.padding(16.dp))
+                        Text(text = runtimeAlert, modifier = Modifier.padding(16.dp))
                     }
                 }
             }
@@ -178,6 +182,13 @@ fun KazeMountMaterial(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                        status.nomount?.error?.takeIf { it.isNotBlank() }?.let { nomountError ->
+                            Text(
+                                text = nomountError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         Text(
                             text = stringResource(
                                 R.string.kaze_mount_nomount_active_uids,

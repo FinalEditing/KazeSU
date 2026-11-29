@@ -6,3 +6,5 @@
 **/libzygisk.so
 **/zygisk-sepolicy.rule
 **/zygisk-ptrace
+**/kazezygisk*
+**/libkazezygisk*.so

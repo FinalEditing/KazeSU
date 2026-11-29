@@ -67,49 +67,53 @@ private fun jsonPayload(output: String): String? = output.lineSequence()
     .map { it.trim() }
     .lastOrNull { it.startsWith("{") && it.endsWith("}") }
 
+// Android's org.json.JSONObject.optString() turns JSONObject.NULL into literal "null".
+private fun JSONObject.optNonNullString(key: String, fallback: String = ""): String =
+    if (!has(key) || isNull(key)) fallback else optString(key, fallback)
+
 fun parseKazeMountStatus(output: String): KazeMountStatus {
     val payload = jsonPayload(output) ?: return KazeMountStatus()
     return runCatching {
         val root = JSONObject(payload)
         val runtime = root.optJSONObject("runtime")?.let { json ->
             KazeMountRuntime(
-                bootId = json.optString("boot_id"),
-                provider = json.optString("provider"),
-                configured = json.optString("configured"),
-                result = json.optString("result"),
+                bootId = json.optNonNullString("boot_id"),
+                provider = json.optNonNullString("provider"),
+                configured = json.optNonNullString("configured"),
+                result = json.optNonNullString("result"),
                 targetCount = if (json.has("target_count") && !json.isNull("target_count")) {
                     json.optInt("target_count")
                 } else {
                     null
                 },
-                error = json.optString("error"),
-                warning = json.optString("warning"),
-                warningCode = json.optString("warning_code"),
+                error = json.optNonNullString("error"),
+                warning = json.optNonNullString("warning"),
+                warningCode = json.optNonNullString("warning_code"),
             )
         }
         val nomount = root.optJSONObject("nomount")?.let { json ->
             NoMountStatus(
-                driverState = json.optString("driver_state", "absent"),
-                driverVersion = json.optString("driver_version"),
+                driverState = json.optNonNullString("driver_state", "absent"),
+                driverVersion = json.optNonNullString("driver_version"),
                 rulesExpected = json.optInt("rules_expected"),
                 rulesApplied = json.optInt("rules_applied"),
                 uidCount = json.optInt("uid_count"),
                 isolatedBlocked = json.optBoolean("isolated_blocked"),
-                deferredTo = json.optString("deferred_to"),
+                deferredTo = json.optNonNullString("deferred_to"),
                 ownsInjection = json.optBoolean("owns_injection"),
-                unavailableCode = json.optString("unavailable_code"),
-                unavailableDetail = json.optString("unavailable_detail"),
-                error = json.optString("error"),
+                unavailableCode = json.optNonNullString("unavailable_code"),
+                unavailableDetail = json.optNonNullString("unavailable_detail"),
+                error = json.optNonNullString("error"),
             )
         }
         KazeMountStatus(
             available = true,
-            mode = KazeMountMode.fromId(root.optString("mode", "auto")),
-            provider = root.optString("provider", "none"),
-            metamoduleId = root.optString("metamodule"),
+            mode = KazeMountMode.fromId(root.optNonNullString("mode", "auto")),
+            provider = root.optNonNullString("provider", "none"),
+            metamoduleId = root.optNonNullString("metamodule"),
             kernelEngines = root.optJSONArray("kernel")?.let { array ->
                 (0 until array.length()).mapNotNull { index ->
-                    array.optString(index).takeIf { it.isNotBlank() }
+                    if (array.isNull(index)) null else array.optString(index).takeIf { it.isNotBlank() }
                 }
             }.orEmpty(),
             runtime = runtime,

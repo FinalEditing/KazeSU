@@ -171,11 +171,15 @@ fun KazeMountMiuix(
                     }
                 }
             }
-            status.runtime?.warning?.takeIf { it.isNotBlank() }?.let { warning ->
+            val runtimeAlert = listOfNotNull(
+                status.runtime?.warning?.takeIf { it.isNotBlank() },
+                status.runtime?.error?.takeIf { it.isNotBlank() },
+            ).distinct().joinToString("\n")
+            if (runtimeAlert.isNotBlank()) {
                 item {
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = warning,
+                            text = runtimeAlert,
                             modifier = Modifier.padding(16.dp),
                             color = colorScheme.error,
                         )
@@ -215,6 +219,13 @@ fun KazeMountMiuix(
                             style = textStyles.body2,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
+                        status.nomount?.error?.takeIf { it.isNotBlank() }?.let { nomountError ->
+                            Text(
+                                text = nomountError,
+                                style = textStyles.body2,
+                                color = colorScheme.error,
+                            )
+                        }
                         Text(
                             text = stringResource(
                                 R.string.kaze_mount_nomount_active_uids,

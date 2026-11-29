@@ -1188,6 +1188,10 @@ pub fn is_provider_running(module_id: &str) -> bool {
 /// Both directions are userspace only: the zygote keeps whatever loader it was injected
 /// with, and the new implementation takes that zygote over.
 pub fn switch_to(target: &str) -> Result<()> {
+    #[cfg(target_os = "android")]
+    if let Err(e) = crate::utils::switch_mnt_ns(1) {
+        warn!("Failed to switch to global mount namespace before Zygisk switch: {e}");
+    }
     if target == BUILTIN_TARGET {
         switch_to_builtin()
     } else {
@@ -1768,6 +1772,11 @@ pub fn startup_blocker() -> Option<&'static str> {
 fn bootstrap_engine() -> Result<()> {
     if !is_enabled() || is_safe_mode() {
         return Ok(());
+    }
+
+    #[cfg(target_os = "android")]
+    if let Err(e) = crate::utils::switch_mnt_ns(1) {
+        warn!("Failed to switch to global mount namespace before KazeZygisk bootstrap: {e}");
     }
 
     info!("Bootstrapping KazeZygisk");

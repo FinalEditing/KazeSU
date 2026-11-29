@@ -38,10 +38,18 @@ data class TemplateInfo(
                 val groupsJsonArray = templateJson.optJSONArray("groups")
                 val capabilitiesJsonArray = templateJson.optJSONArray("capabilities")
                 val flagsJsonArray = templateJson.optJSONArray("flags")
-                val context = templateJson.optString("context").takeIf { it.isNotEmpty() }
-                    ?: Natives.KERNEL_SU_DOMAIN
-                val namespace = templateJson.optString("namespace").takeIf { it.isNotEmpty() }
-                    ?: Natives.Profile.Namespace.INHERITED.name
+                val context = if (templateJson.isNull("context")) {
+                    Natives.KERNEL_SU_DOMAIN
+                } else {
+                    templateJson.optString("context").takeIf { it.isNotEmpty() }
+                        ?: Natives.KERNEL_SU_DOMAIN
+                }
+                val namespace = if (templateJson.isNull("namespace")) {
+                    Natives.Profile.Namespace.INHERITED.name
+                } else {
+                    templateJson.optString("namespace").takeIf { it.isNotEmpty() }
+                        ?: Natives.Profile.Namespace.INHERITED.name
+                }
 
                 val rulesJsonArray = templateJson.optJSONArray("rules")
                 val templateInfo = TemplateInfo(
