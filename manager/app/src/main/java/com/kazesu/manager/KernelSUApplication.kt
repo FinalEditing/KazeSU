@@ -20,6 +20,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.kazesu.manager.ai.api.AiFeatureBridge
 import com.kazesu.manager.ai.host.ManagerAiHost
+import com.kazesu.manager.data.hideapps.HideappsRepositoryImpl
+import com.kazesu.manager.data.hideapps.HideappsSmartDetector
 import com.kazesu.manager.data.repository.SettingsRepositoryImpl
 import com.kazesu.manager.data.repository.SuperUserRepositoryImpl
 import com.kazesu.manager.ui.util.BuiltinAppIcons
@@ -134,6 +136,16 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
         val appListReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 SuperUserRepositoryImpl.invalidateAppList()
+                if (intent.action == Intent.ACTION_PACKAGE_ADDED &&
+                    !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                ) {
+                    val pkg = intent.data?.schemeSpecificPart?.trim().orEmpty()
+                    if (pkg.isNotEmpty() && pkg != packageName) {
+                        launcherRestoreScope.launch {
+                            handleAutoHideOnPackageAdded(pkg)
+                        }
+                    }
+                }
             }
         }
         ContextCompat.registerReceiver(this, appListReceiver, IntentFilter().apply {
@@ -176,6 +188,34 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
                             .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
                     )
                 }.build()
+    }
+
+    private fun handleAutoHideOnPackageAdded(pkg: String) {
+        runCatching {
+            val repo = HideappsRepositoryImpl()
+            if (!repo.autoHideOnInstall) return
+            val label = runCatching {
+                val appInfo = packageManager.getApplicationInfo(pkg, 0)
+                appInfo.loadLabel(packageManager).toString()
+            }.getOrDefault(pkg)
+            val category = HideappsSmartDetector.classify(pkg, label)
+            if (!HideappsSmartDetector.isAutoHideEligible(category)) return
+
+            val state = repo.readState()
+            if (!state.supported || pkg in state.hiddenPackages) return
+            val uid = runCatching { packageManager.getPackageUid(pkg, 0) }.getOrDefault(0)
+            val profile = HideappsSmartDetector.recommendedProfile(category)
+            val added = repo.addPackage(
+                packageName = pkg,
+                uid = uid,
+                revokeRootFirst = false,
+                forceStop = repo.autoForceStop,
+                profile = profile,
+            )
+            if (added) {
+                Log.i(TAG, "Auto-hidden newly installed sensitive app $pkg (category=$category, profile=$profile)")
+            }
+        }
     }
 
     override val viewModelStore: ViewModelStore

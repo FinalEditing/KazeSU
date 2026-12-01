@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,7 @@ import com.kazesu.manager.ui.component.profile.TemplateConfig
 import com.kazesu.manager.ui.component.statustag.StatusTag
 import com.kazesu.manager.ui.theme.LocalBackgroundImagePath
 import com.kazesu.manager.ui.theme.LocalEnableBlur
+import com.kazesu.manager.ui.theme.backgroundAwareCardColors
 import com.kazesu.manager.ui.theme.backgroundAwareColor
 import com.kazesu.manager.ui.util.BlurredBar
 import com.kazesu.manager.ui.util.listAppProfileTemplates
@@ -103,7 +106,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.MoreCircle
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -183,6 +188,11 @@ fun AppProfileScreenMiuix(
                         temporaryRoot = state.temporaryRoot,
                         onTemporaryRootChange = actions.onTemporaryRootChange,
                         onTemporaryRootGrant = actions.onTemporaryRootGrant,
+                        hideappsSupported = state.hideappsSupported,
+                        isHiddenInHideapps = state.isHiddenInHideapps,
+                        hideappsProfileLabel = state.hideappsProfileLabel,
+                        onToggleHideapps = actions.onToggleHideapps,
+                        onOpenHideappsSu = actions.onOpenHideappsSu,
                     )
                     Spacer(
                         Modifier.height(
@@ -211,6 +221,11 @@ private fun AppProfileInner(
     temporaryRoot: Boolean = false,
     onTemporaryRootChange: (Boolean) -> Unit = {},
     onTemporaryRootGrant: (Long?) -> Unit = {},
+    hideappsSupported: Boolean = false,
+    isHiddenInHideapps: Boolean = false,
+    hideappsProfileLabel: String = "",
+    onToggleHideapps: (Boolean) -> Unit = {},
+    onOpenHideappsSu: () -> Unit = {},
     isUidGroup: Boolean = false,
     isSpecialApp: Boolean = false,
     affectedApps: List<SuperUserViewModel.AppInfo> = emptyList(),
@@ -352,6 +367,47 @@ private fun AppProfileInner(
                 onEnabledChange = onTemporaryRootChange,
                 onChoose = onTemporaryRootGrant,
             )
+        }
+
+        if (hideappsSupported) {
+            AppCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .padding(bottom = 12.dp),
+                colors = backgroundAwareCardColors(),
+            ) {
+                SwitchPreference(
+                    title = stringResource(R.string.hideapps_appprofile_title),
+                    summary = if (isHiddenInHideapps) {
+                        stringResource(R.string.hideapps_appprofile_summary_on, hideappsProfileLabel)
+                    } else {
+                        stringResource(R.string.hideapps_appprofile_summary_off)
+                    },
+                    startAction = {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            modifier = Modifier.padding(end = 6.dp),
+                            contentDescription = null,
+                            tint = colorScheme.onBackground,
+                        )
+                    },
+                    checked = isHiddenInHideapps,
+                    onCheckedChange = onToggleHideapps,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.hideapps_appprofile_open),
+                    startAction = {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            modifier = Modifier.padding(end = 6.dp),
+                            contentDescription = null,
+                            tint = colorScheme.onBackground,
+                        )
+                    },
+                    onClick = onOpenHideappsSu,
+                )
+            }
         }
 
         ProfileBox(dropdownMode, isRootGranted) { mode ->

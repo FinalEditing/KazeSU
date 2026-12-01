@@ -251,7 +251,7 @@ enum Commands {
 
 #[derive(clap::Subcommand, Debug)]
 enum HideappsCmd {
-    /// List hidden packages and resolved UIDs
+    /// List hidden packages, UIDs, profiles, and active flags
     List {
         /// Output JSON array
         #[arg(long)]
@@ -261,7 +261,13 @@ enum HideappsCmd {
     Add {
         /// Android package name
         package: String,
-        /// Force-stop the app immediately to apply fresh mount isolation
+        /// Optional profile: global, banking, game, light, custom
+        #[arg(long)]
+        profile: Option<String>,
+        /// Optional explicit flags bitmask (used when --profile custom)
+        #[arg(long, value_parser = parse_hex_u32)]
+        flags: Option<u32>,
+        /// Force-stop the app immediately across all users to apply fresh mount isolation
         #[arg(long)]
         force_stop: bool,
     },
@@ -269,6 +275,20 @@ enum HideappsCmd {
     Remove {
         /// Android package name
         package: String,
+    },
+    /// Set or update per-app protection profile/flags
+    Policy {
+        /// Android package name
+        package: String,
+        /// Profile: global, banking, game, light, custom
+        #[arg(long, default_value = "global")]
+        profile: String,
+        /// Optional explicit flags bitmask (for custom profile)
+        #[arg(long, value_parser = parse_hex_u32)]
+        flags: Option<u32>,
+        /// Add the package automatically if it is not yet in the list
+        #[arg(long)]
+        add: bool,
     },
     /// Replace the entire Hideapps SU package list (comma or newline separated)
     Set {
@@ -280,14 +300,34 @@ enum HideappsCmd {
     },
     /// Clear all packages from Hideapps SU
     Clear,
+    /// Force-stop all hidden packages across all Android user profiles
+    ForceStopAll,
     /// Enable Hideapps SU master switch
     Enable,
     /// Disable Hideapps SU master switch
     Disable,
-    /// Get or set Hideapps SU protection layer flags
+    /// Get or set Hideapps SU global protection layer flags
     Flags {
         #[command(subcommand)]
         command: HideappsFlagsCmd,
+    },
+    /// Manage custom VFS hidden paths
+    Paths {
+        #[command(subcommand)]
+        command: HideappsPathsCmd,
+    },
+    /// Manage cloaked companion root/modding packages
+    Cloak {
+        #[command(subcommand)]
+        command: HideappsCloakCmd,
+    },
+    /// Live audit and leak diagnostics for a package or UID
+    Doctor {
+        /// Package name or UID
+        target: String,
+        /// Output JSON report
+        #[arg(long)]
+        json: bool,
     },
     /// Show Hideapps SU kernel status
     Status {
@@ -306,6 +346,32 @@ enum HideappsFlagsCmd {
         #[arg(value_parser = parse_hex_u32)]
         flags: u32,
     },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum HideappsPathsCmd {
+    /// List configured custom VFS hidden paths
+    List,
+    /// Add a custom VFS path
+    Add { path: String },
+    /// Remove a custom VFS path
+    Remove { path: String },
+    /// Clear all custom VFS paths
+    Clear,
+    /// Apply preset hidden paths (recovery, tmp, all)
+    Presets { preset: String },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum HideappsCloakCmd {
+    /// List cloaked companion packages
+    List,
+    /// Add a package to cloak from hidden apps
+    Add { package: String },
+    /// Remove a package from the cloak list
+    Remove { package: String },
+    /// Clear all cloaked companion packages
+    Clear,
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -2031,20 +2097,43 @@ pub fn run() -> Result<()> {
             HideappsCmd::List { json } => hideapps::list_cli(json),
             HideappsCmd::Add {
                 package,
+                profile,
+                flags,
                 force_stop,
-            } => hideapps::add_cli(&package, force_stop),
+            } => hideapps::add_cli(&package, profile.as_deref(), flags, force_stop),
             HideappsCmd::Remove { package } => hideapps::remove_cli(&package),
+            HideappsCmd::Policy {
+                package,
+                profile,
+                flags,
+                add,
+            } => hideapps::policy_cli(&package, &profile, flags, add),
             HideappsCmd::Set {
                 packages,
                 force_stop,
             } => hideapps::set_cli(&packages, force_stop),
             HideappsCmd::Clear => hideapps::clear_cli(),
+            HideappsCmd::ForceStopAll => hideapps::force_stop_all_cli(),
             HideappsCmd::Enable => hideapps::set_enabled_cli(true),
             HideappsCmd::Disable => hideapps::set_enabled_cli(false),
             HideappsCmd::Flags { command } => match command {
                 HideappsFlagsCmd::Get => hideapps::flags_get_cli(),
                 HideappsFlagsCmd::Set { flags } => hideapps::flags_set_cli(flags),
             },
+            HideappsCmd::Paths { command } => match command {
+                HideappsPathsCmd::List => hideapps::paths_list_cli(),
+                HideappsPathsCmd::Add { path } => hideapps::paths_add_cli(&path),
+                HideappsPathsCmd::Remove { path } => hideapps::paths_remove_cli(&path),
+                HideappsPathsCmd::Clear => hideapps::paths_clear_cli(),
+                HideappsPathsCmd::Presets { preset } => hideapps::paths_presets_cli(&preset),
+            },
+            HideappsCmd::Cloak { command } => match command {
+                HideappsCloakCmd::List => hideapps::cloak_list_cli(),
+                HideappsCloakCmd::Add { package } => hideapps::cloak_add_cli(&package),
+                HideappsCloakCmd::Remove { package } => hideapps::cloak_remove_cli(&package),
+                HideappsCloakCmd::Clear => hideapps::cloak_clear_cli(),
+            },
+            HideappsCmd::Doctor { target, json } => hideapps::doctor_cli(&target, json),
             HideappsCmd::Status { json } => hideapps::status_cli(json),
         },
         #[cfg(target_arch = "aarch64")]

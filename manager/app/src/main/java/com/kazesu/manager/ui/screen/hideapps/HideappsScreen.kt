@@ -97,17 +97,14 @@ fun HideappsScreen(
         onRefresh = { viewModel.refresh(forceRescanApps = true) },
         onToggleEnabled = { enabled ->
             viewModel.setEnabled(enabled) { ok ->
-                if (!ok) {
-                    Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
-                }
+                if (!ok) Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
             }
         },
         onToggleAutoForceStop = viewModel::setAutoForceStop,
+        onToggleAutoHideOnInstall = viewModel::setAutoHideOnInstall,
         onToggleFlag = { flagBit, enabled ->
             viewModel.toggleFlag(flagBit, enabled) { ok ->
-                if (!ok) {
-                    Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
-                }
+                if (!ok) Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
             }
         },
         onToggleAdvancedLayers = viewModel::toggleAdvancedLayers,
@@ -115,16 +112,12 @@ fun HideappsScreen(
         onFilterChange = viewModel::updateFilter,
         onToggleApp = { item, hide ->
             viewModel.requestToggleApp(item, hide) { ok ->
-                if (!ok) {
-                    Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
-                }
+                if (!ok) Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
             }
         },
         onConfirmRootRevokeAndHide = {
             viewModel.confirmRootRevokeAndHide { ok ->
-                if (!ok) {
-                    Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
-                }
+                if (!ok) Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
             }
         },
         onDismissRootRevokeDialog = viewModel::dismissRootRevokeDialog,
@@ -145,8 +138,64 @@ fun HideappsScreen(
                 }
             }
         },
-        onExportBackup = { exportLauncher.launch("hideapps-su-backup.json") },
+        onForceStopAllHidden = {
+            viewModel.forceStopAllHidden { count ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.hideapps_force_stop_done, count),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+        onExportBackup = { exportLauncher.launch("hideapps-su-backup-v2.json") },
         onImportBackup = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        onInspectApp = viewModel::inspectApp,
+        onDismissInspectSheet = viewModel::dismissInspectSheet,
+        onUpdateAppPolicy = viewModel::updateAppPolicy,
+        onRunLiveAudit = viewModel::runLiveAudit,
+        onForceStopSingleApp = { item ->
+            viewModel.forceStopSingleApp(item) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.hideapps_force_stop_done, 1),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+        onOpenSmartSuggestions = viewModel::openSmartSuggestions,
+        onDismissSmartSuggestions = viewModel::dismissSmartSuggestions,
+        onHideAllSmartSuggestions = {
+            viewModel.hideAllSmartSuggestions { count ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.hideapps_smart_done, count),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+        onOpenPathsAndCloakSheet = viewModel::openPathsAndCloakSheet,
+        onDismissPathsAndCloakSheet = viewModel::dismissPathsAndCloakSheet,
+        onAddCustomPath = { path ->
+            viewModel.addCustomPath(path) { ok ->
+                if (!ok) Toast.makeText(context, operationFailedText, Toast.LENGTH_SHORT).show()
+            }
+        },
+        onRemoveCustomPath = viewModel::removeCustomPath,
+        onApplyCustomPathPreset = viewModel::applyCustomPathPreset,
+        onToggleCloakPackage = viewModel::toggleCloakPackage,
+        onToggleSelectApp = viewModel::toggleSelectApp,
+        onClearSelection = viewModel::clearSelection,
+        onBatchHideSelected = { profile -> viewModel.batchSetHidden(true, profile) },
+        onBatchUnhideSelected = { viewModel.batchSetHidden(false) },
+        onBatchForceStopSelected = {
+            viewModel.batchForceStopSelected { count ->
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.hideapps_force_stop_done, count),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
     )
 
     when (LocalUiMode.current) {

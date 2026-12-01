@@ -1693,6 +1693,11 @@ bool ksu_selinux_hide_is_ctx_hidden(const char *ctx, size_t len)
         "kazesu",
         "sukisu",
         "apatch",
+        "lsposed",
+        "riru",
+        "zygisk",
+        "shamiko",
+        "tricky_store",
     };
     const char *p, *end, *type_start, *type_end;
     size_t type_len, i;

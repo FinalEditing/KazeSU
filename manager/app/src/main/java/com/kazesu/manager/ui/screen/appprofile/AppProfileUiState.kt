@@ -12,6 +12,9 @@ data class AppProfileUiState(
     val appGroup: GroupedApps,
     val sharedUserId: String,
     val temporaryRoot: Boolean = false,
+    val hideappsSupported: Boolean = false,
+    val isHiddenInHideapps: Boolean = false,
+    val hideappsProfileLabel: String = "",
 ) {
     val isUidGroup get() = appGroup.apps.size > 1
 }
@@ -21,6 +24,8 @@ data class AppProfileActions(
     val onPermanentRootChange: (Boolean) -> Unit = {},
     val onTemporaryRootChange: (Boolean) -> Unit = {},
     val onTemporaryRootGrant: (Long?) -> Unit = {},
+    val onToggleHideapps: (Boolean) -> Unit = {},
+    val onOpenHideappsSu: () -> Unit = {},
     val onBack: () -> Unit,
     val onLaunchApp: (String, Int) -> Unit,
     val onForceStopApp: (String, Int) -> Unit,

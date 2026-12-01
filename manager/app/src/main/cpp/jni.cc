@@ -526,36 +526,97 @@ Java_com_kazesu_manager_Natives_getHideappsCount(JNIEnv *env, jobject) {
     return static_cast<jint>(count);
 }
 
+static jobjectArray make_string_array(JNIEnv *env, const std::vector<std::string> &items) {
+    jclass stringCls = env->FindClass("java/lang/String");
+    jobjectArray arr = env->NewObjectArray(static_cast<jsize>(items.size()), stringCls, nullptr);
+    for (size_t i = 0; i < items.size(); ++i) {
+        jstring s = env->NewStringUTF(items[i].c_str());
+        env->SetObjectArrayElement(arr, static_cast<jsize>(i), s);
+        env->DeleteLocalRef(s);
+    }
+    env->DeleteLocalRef(stringCls);
+    return arr;
+}
+
+static std::vector<std::string> split_nonempty_lines(const std::string &raw) {
+    std::vector<std::string> lines;
+    size_t pos = 0;
+    while (pos < raw.size()) {
+        size_t nl = raw.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? raw.size() : nl;
+        while (end > pos && (raw[end - 1] == '\r' || raw[end - 1] == ' ')) {
+            --end;
+        }
+        if (end > pos) {
+            lines.emplace_back(raw, pos, end - pos);
+        }
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    return lines;
+}
+
+static std::string join_jstring_array(JNIEnv *env, jobjectArray items, char delim) {
+    std::string joined;
+    if (!items) return joined;
+    jsize n = env->GetArrayLength(items);
+    for (jsize i = 0; i < n; ++i) {
+        auto item = static_cast<jstring>(env->GetObjectArrayElement(items, i));
+        if (!item) continue;
+        auto cstr = env->GetStringUTFChars(item, nullptr);
+        if (cstr && cstr[0] != '\0') {
+            if (!joined.empty()) joined.push_back(delim);
+            joined.append(cstr);
+        }
+        if (cstr) env->ReleaseStringUTFChars(item, cstr);
+        env->DeleteLocalRef(item);
+    }
+    return joined;
+}
+
 extern "C"
 JNIEXPORT jobjectArray JNICALL
 Java_com_kazesu_manager_Natives_getHideappsList(JNIEnv *env, jobject) {
     std::string raw;
     std::vector<std::string> pkgs;
-    if (hideapps_list(raw) == 0 && !raw.empty()) {
-        size_t pos = 0;
-        while (pos < raw.size()) {
-            size_t nl = raw.find('\n', pos);
-            size_t end = (nl == std::string::npos) ? raw.size() : nl;
-            size_t tab = raw.find('\t', pos);
-            size_t pkg_end = (tab != std::string::npos && tab < end) ? tab : end;
-            while (pkg_end > pos && (raw[pkg_end - 1] == '\r' || raw[pkg_end - 1] == ' ')) {
-                --pkg_end;
-            }
-            if (pkg_end > pos) {
-                pkgs.emplace_back(raw, pos, pkg_end - pos);
-            }
-            if (nl == std::string::npos) break;
-            pos = nl + 1;
+    if (hideapps_list(raw, false) == 0 && !raw.empty()) {
+        for (const auto &line : split_nonempty_lines(raw)) {
+            size_t tab = line.find('\t');
+            std::string pkg = (tab != std::string::npos) ? line.substr(0, tab) : line;
+            if (!pkg.empty()) pkgs.push_back(std::move(pkg));
         }
     }
-    jclass stringCls = env->FindClass("java/lang/String");
-    jobjectArray arr = env->NewObjectArray(static_cast<jsize>(pkgs.size()), stringCls, nullptr);
-    for (size_t i = 0; i < pkgs.size(); ++i) {
-        jstring s = env->NewStringUTF(pkgs[i].c_str());
-        env->SetObjectArrayElement(arr, static_cast<jsize>(i), s);
-        env->DeleteLocalRef(s);
+    return make_string_array(env, pkgs);
+}
+
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_com_kazesu_manager_Natives_getHideappsListV2(JNIEnv *env, jobject) {
+    std::string raw;
+    std::vector<std::string> lines;
+    if (hideapps_list(raw, true) == 0 && !raw.empty()) {
+        lines = split_nonempty_lines(raw);
     }
-    env->DeleteLocalRef(stringCls);
+    return make_string_array(env, lines);
+}
+
+extern "C"
+JNIEXPORT jintArray JNICALL
+Java_com_kazesu_manager_Natives_getHideappsMeta(JNIEnv *env, jobject) {
+    jint out[8] = {0};
+    hideapps_meta_info meta = {};
+    if (hideapps_get_meta(&meta)) {
+        out[0] = static_cast<jint>(meta.uapi_version);
+        out[1] = static_cast<jint>(meta.supported_flags);
+        out[2] = static_cast<jint>(meta.global_flags);
+        out[3] = meta.enabled ? 1 : 0;
+        out[4] = static_cast<jint>(meta.app_count);
+        out[5] = static_cast<jint>(meta.custom_path_count);
+        out[6] = static_cast<jint>(meta.cloak_pkg_count);
+        out[7] = static_cast<jint>(meta.active_vfs_inodes);
+    }
+    jintArray arr = env->NewIntArray(8);
+    if (arr) env->SetIntArrayRegion(arr, 0, 8, out);
     return arr;
 }
 
@@ -566,6 +627,28 @@ Java_com_kazesu_manager_Natives_addHideapp(JNIEnv *env, jobject, jstring pkg) {
     auto cpkg = env->GetStringUTFChars(pkg, nullptr);
     if (!cpkg) return JNI_FALSE;
     int ret = hideapps_add(cpkg);
+    env->ReleaseStringUTFChars(pkg, cpkg);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_addHideappWithPolicy(JNIEnv *env, jobject, jstring pkg, jint profile, jint flags) {
+    if (!pkg) return JNI_FALSE;
+    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
+    if (!cpkg) return JNI_FALSE;
+    int ret = hideapps_add(cpkg, static_cast<uint32_t>(profile), static_cast<uint32_t>(flags));
+    env->ReleaseStringUTFChars(pkg, cpkg);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_setHideappPolicy(JNIEnv *env, jobject, jstring pkg, jint profile, jint flags, jboolean addIfMissing) {
+    if (!pkg) return JNI_FALSE;
+    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
+    if (!cpkg) return JNI_FALSE;
+    int ret = hideapps_set_app_policy(cpkg, static_cast<uint32_t>(profile), static_cast<uint32_t>(flags), addIfMissing == JNI_TRUE);
     env->ReleaseStringUTFChars(pkg, cpkg);
     return ret == 0 ? JNI_TRUE : JNI_FALSE;
 }
@@ -584,21 +667,8 @@ Java_com_kazesu_manager_Natives_removeHideapp(JNIEnv *env, jobject, jstring pkg)
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_com_kazesu_manager_Natives_setHideappsList(JNIEnv *env, jobject, jobjectArray pkgs) {
-    if (!pkgs) return hideapps_wipe() == 0 ? JNI_TRUE : JNI_FALSE;
-    jsize n = env->GetArrayLength(pkgs);
-    if (n <= 0) return hideapps_wipe() == 0 ? JNI_TRUE : JNI_FALSE;
-    std::string joined;
-    for (jsize i = 0; i < n; ++i) {
-        auto item = static_cast<jstring>(env->GetObjectArrayElement(pkgs, i));
-        if (!item) continue;
-        auto cpkg = env->GetStringUTFChars(item, nullptr);
-        if (cpkg && cpkg[0] != '\0') {
-            if (!joined.empty()) joined.push_back('\n');
-            joined.append(cpkg);
-        }
-        if (cpkg) env->ReleaseStringUTFChars(item, cpkg);
-        env->DeleteLocalRef(item);
-    }
+    std::string joined = join_jstring_array(env, pkgs, '\n');
+    if (joined.empty()) return hideapps_wipe() == 0 ? JNI_TRUE : JNI_FALSE;
     return hideapps_set_all(joined.c_str(), static_cast<uint32_t>(joined.size())) == 0
         ? JNI_TRUE : JNI_FALSE;
 }
@@ -613,4 +683,103 @@ extern "C"
 JNIEXPORT jboolean JNICALL
 Java_com_kazesu_manager_Natives_isUidHideapp(JNIEnv *env, jobject, jint uid) {
     return hideapps_is_uid_hidden(uid) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jintArray JNICALL
+Java_com_kazesu_manager_Natives_auditHideappUid(JNIEnv *env, jobject, jint uid) {
+    jint out[2] = {0, 0};
+    uint32_t eff = 0, status = 0;
+    hideapps_audit_uid(uid, &eff, &status);
+    out[0] = static_cast<jint>(eff);
+    out[1] = static_cast<jint>(status);
+    jintArray arr = env->NewIntArray(2);
+    if (arr) env->SetIntArrayRegion(arr, 0, 2, out);
+    return arr;
+}
+
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_com_kazesu_manager_Natives_getHideappCustomPaths(JNIEnv *env, jobject) {
+    std::string raw;
+    std::vector<std::string> paths;
+    if (hideapps_custom_paths_list(raw) == 0 && !raw.empty()) {
+        paths = split_nonempty_lines(raw);
+    }
+    return make_string_array(env, paths);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_setHideappCustomPaths(JNIEnv *env, jobject, jobjectArray paths) {
+    std::string joined = join_jstring_array(env, paths, '\n');
+    return hideapps_custom_paths_set_all(joined.c_str(), static_cast<uint32_t>(joined.size())) == 0
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_addHideappCustomPath(JNIEnv *env, jobject, jstring path) {
+    if (!path) return JNI_FALSE;
+    auto cpath = env->GetStringUTFChars(path, nullptr);
+    if (!cpath) return JNI_FALSE;
+    int ret = hideapps_custom_path_op(KSU_HIDEAPPS_SUBOP_ADD, cpath);
+    env->ReleaseStringUTFChars(path, cpath);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_removeHideappCustomPath(JNIEnv *env, jobject, jstring path) {
+    if (!path) return JNI_FALSE;
+    auto cpath = env->GetStringUTFChars(path, nullptr);
+    if (!cpath) return JNI_FALSE;
+    int ret = hideapps_custom_path_op(KSU_HIDEAPPS_SUBOP_DEL, cpath);
+    env->ReleaseStringUTFChars(path, cpath);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_com_kazesu_manager_Natives_getHideappCloakPkgs(JNIEnv *env, jobject) {
+    std::string raw;
+    std::vector<std::string> pkgs;
+    if (hideapps_cloak_pkgs_list(raw) == 0 && !raw.empty()) {
+        for (const auto &line : split_nonempty_lines(raw)) {
+            size_t tab = line.find('\t');
+            std::string pkg = (tab != std::string::npos) ? line.substr(0, tab) : line;
+            if (!pkg.empty()) pkgs.push_back(std::move(pkg));
+        }
+    }
+    return make_string_array(env, pkgs);
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_setHideappCloakPkgs(JNIEnv *env, jobject, jobjectArray pkgs) {
+    std::string joined = join_jstring_array(env, pkgs, '\n');
+    return hideapps_cloak_pkgs_set_all(joined.c_str(), static_cast<uint32_t>(joined.size())) == 0
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_addHideappCloakPkg(JNIEnv *env, jobject, jstring pkg) {
+    if (!pkg) return JNI_FALSE;
+    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
+    if (!cpkg) return JNI_FALSE;
+    int ret = hideapps_cloak_pkg_op(KSU_HIDEAPPS_SUBOP_ADD, cpkg);
+    env->ReleaseStringUTFChars(pkg, cpkg);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_kazesu_manager_Natives_removeHideappCloakPkg(JNIEnv *env, jobject, jstring pkg) {
+    if (!pkg) return JNI_FALSE;
+    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
+    if (!cpkg) return JNI_FALSE;
+    int ret = hideapps_cloak_pkg_op(KSU_HIDEAPPS_SUBOP_DEL, cpkg);
+    env->ReleaseStringUTFChars(pkg, cpkg);
+    return ret == 0 ? JNI_TRUE : JNI_FALSE;
 }

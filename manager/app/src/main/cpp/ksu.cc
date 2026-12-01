@@ -426,6 +426,39 @@ int hideapps_get_state(uint32_t *out_flags, uint32_t *out_count, bool *out_enabl
     return 0;
 }
 
+bool hideapps_get_meta(hideapps_meta_info *out) {
+    if (!out) return false;
+    struct ksu_hideapps_meta meta = {};
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_GET_META;
+    hc.buf_size = sizeof(meta);
+    hc.arg = (uint64_t)(uintptr_t)&meta;
+    if (hideapps_io(&hc) == 0 && meta.uapi_version > 0) {
+        out->uapi_version = meta.uapi_version;
+        out->supported_flags = meta.supported_flags;
+        out->global_flags = meta.global_flags;
+        out->enabled = meta.enabled != 0;
+        out->app_count = meta.app_count;
+        out->custom_path_count = meta.custom_path_count;
+        out->cloak_pkg_count = meta.cloak_pkg_count;
+        out->active_vfs_inodes = meta.active_vfs_inodes;
+        return true;
+    }
+
+    uint32_t flags = 0, count = 0;
+    bool enabled = false;
+    if (hideapps_get_state(&flags, &count, &enabled) != 0) return false;
+    out->uapi_version = 2;
+    out->supported_flags = 0x7Fu;
+    out->global_flags = flags;
+    out->enabled = enabled;
+    out->app_count = count;
+    out->custom_path_count = 0;
+    out->cloak_pkg_count = 0;
+    out->active_vfs_inodes = 0;
+    return true;
+}
+
 bool hideapps_set_flags(uint32_t flags) {
     struct ksu_extension_hideapps_cmd hc = {};
     hc.op = KSU_HIDEAPPS_IO_OP_SET_FLAGS;
@@ -433,11 +466,24 @@ bool hideapps_set_flags(uint32_t flags) {
     return hideapps_io(&hc) == 0;
 }
 
-int hideapps_add(const char *pkg) {
+int hideapps_add(const char *pkg, uint32_t profile, uint32_t flags) {
     if (!pkg || !pkg[0]) return -EINVAL;
     struct ksu_extension_hideapps_cmd hc = {};
     hc.op = KSU_HIDEAPPS_IO_OP_ADD;
+    hc.uid = profile;
+    hc.flags = flags;
     hc.buf_size = static_cast<uint32_t>(strlen(pkg) + 1);
+    hc.arg = (uint64_t)(uintptr_t)pkg;
+    return hideapps_io(&hc);
+}
+
+int hideapps_set_app_policy(const char *pkg, uint32_t profile, uint32_t flags, bool add_if_missing) {
+    if (!pkg || !pkg[0]) return -EINVAL;
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_SET_APP_POLICY;
+    hc.uid = profile;
+    hc.flags = flags;
+    hc.buf_size = add_if_missing ? 1u : 0u;
     hc.arg = (uint64_t)(uintptr_t)pkg;
     return hideapps_io(&hc);
 }
@@ -469,21 +515,23 @@ int hideapps_wipe() {
     return ksu_extension_call(&ec);
 }
 
-int hideapps_list(std::string &out) {
+static int hideapps_fetch_string(uint32_t op, uint32_t sub_op, std::string &out) {
     out.clear();
     struct ksu_extension_hideapps_cmd probe = {};
-    probe.op = KSU_HIDEAPPS_IO_OP_LIST;
+    probe.op = op;
+    probe.uid = sub_op;
     int ret = hideapps_io(&probe);
     if (ret != 0) return ret;
     if (probe.uid == 0 || probe.buf_size <= 1) return 0;
 
     uint32_t cap = probe.buf_size;
     if (cap < 64) cap = 64;
-    if (cap > 65536) cap = 65536;
+    if (cap > 131072) cap = 131072;
     std::string buf(cap, '\0');
 
     struct ksu_extension_hideapps_cmd hc = {};
-    hc.op = KSU_HIDEAPPS_IO_OP_LIST;
+    hc.op = op;
+    hc.uid = sub_op;
     hc.buf_size = cap;
     hc.arg = (uint64_t)(uintptr_t)buf.data();
     ret = hideapps_io(&hc);
@@ -495,6 +543,14 @@ int hideapps_list(std::string &out) {
     return 0;
 }
 
+int hideapps_list(std::string &out, bool v2) {
+    if (v2) {
+        int ret = hideapps_fetch_string(KSU_HIDEAPPS_IO_OP_LIST_V2, 0, out);
+        if (ret == 0) return 0;
+    }
+    return hideapps_fetch_string(KSU_HIDEAPPS_IO_OP_LIST, 0, out);
+}
+
 bool hideapps_is_uid_hidden(int uid) {
     if (uid < 0) return false;
     struct ksu_extension_hideapps_cmd hc = {};
@@ -502,4 +558,68 @@ bool hideapps_is_uid_hidden(int uid) {
     hc.uid = static_cast<uint32_t>(uid);
     if (hideapps_io(&hc) != 0) return false;
     return hc.flags != 0;
+}
+
+bool hideapps_audit_uid(int uid, uint32_t *out_eff_flags, uint32_t *out_status_bits) {
+    if (uid < 0) return false;
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_AUDIT_UID;
+    hc.uid = static_cast<uint32_t>(uid);
+    if (hideapps_io(&hc) == 0) {
+        if (out_eff_flags) *out_eff_flags = hc.flags;
+        if (out_status_bits) *out_status_bits = hc.buf_size;
+        return true;
+    }
+    bool hidden = hideapps_is_uid_hidden(uid);
+    if (out_eff_flags) *out_eff_flags = hidden ? KSU_HIDEAPP_FLAGS_DEFAULT : 0u;
+    if (out_status_bits) *out_status_bits = hidden ? 1u : 0u;
+    return false;
+}
+
+int hideapps_custom_paths_list(std::string &out) {
+    return hideapps_fetch_string(KSU_HIDEAPPS_IO_OP_CUSTOM_PATHS, KSU_HIDEAPPS_SUBOP_LIST, out);
+}
+
+int hideapps_custom_paths_set_all(const char *paths, uint32_t len) {
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_CUSTOM_PATHS;
+    hc.uid = KSU_HIDEAPPS_SUBOP_SET_ALL;
+    hc.buf_size = len;
+    hc.arg = (uint64_t)(uintptr_t)(paths ? paths : "");
+    return hideapps_io(&hc);
+}
+
+int hideapps_custom_path_op(uint32_t sub_op, const char *path) {
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_CUSTOM_PATHS;
+    hc.uid = sub_op;
+    if (path) {
+        hc.buf_size = static_cast<uint32_t>(strlen(path) + 1);
+        hc.arg = (uint64_t)(uintptr_t)path;
+    }
+    return hideapps_io(&hc);
+}
+
+int hideapps_cloak_pkgs_list(std::string &out) {
+    return hideapps_fetch_string(KSU_HIDEAPPS_IO_OP_CLOAK_PKGS, KSU_HIDEAPPS_SUBOP_LIST, out);
+}
+
+int hideapps_cloak_pkgs_set_all(const char *pkgs, uint32_t len) {
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_CLOAK_PKGS;
+    hc.uid = KSU_HIDEAPPS_SUBOP_SET_ALL;
+    hc.buf_size = len;
+    hc.arg = (uint64_t)(uintptr_t)(pkgs ? pkgs : "");
+    return hideapps_io(&hc);
+}
+
+int hideapps_cloak_pkg_op(uint32_t sub_op, const char *pkg) {
+    struct ksu_extension_hideapps_cmd hc = {};
+    hc.op = KSU_HIDEAPPS_IO_OP_CLOAK_PKGS;
+    hc.uid = sub_op;
+    if (pkg) {
+        hc.buf_size = static_cast<uint32_t>(strlen(pkg) + 1);
+        hc.arg = (uint64_t)(uintptr_t)pkg;
+    }
+    return hideapps_io(&hc);
 }

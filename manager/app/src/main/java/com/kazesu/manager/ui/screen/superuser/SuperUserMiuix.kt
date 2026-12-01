@@ -168,6 +168,9 @@ private fun SuperUserHeader(
             Chip(filter == AppFilter.Custom, stringResource(R.string.profile_custom)) {
                 onFilterChange(AppFilter.Custom)
             }
+            Chip(filter == AppFilter.Hideapps, stringResource(R.string.hideapps_badge)) {
+                onFilterChange(AppFilter.Hideapps)
+            }
             Chip(showSystemApps, stringResource(R.string.superuser_filter_system), onToggleShowSystemApps)
         }
     }
@@ -479,6 +482,7 @@ fun SuperUserPagerMiuix(
                     AppFilter.All -> uiState.groupedApps
                     AppFilter.Root -> uiState.groupedApps.filter { it.anyAllowSu }
                     AppFilter.Custom -> uiState.groupedApps.filter { it.anyCustom }
+                    AppFilter.Hideapps -> uiState.groupedApps.filter { it.isHideapp }
                 }
             }
             val latestGroupedApps = rememberUpdatedState(visibleApps)

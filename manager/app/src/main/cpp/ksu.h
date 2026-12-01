@@ -78,17 +78,37 @@ int dynamic_manager_get(struct ksu_manager_cmd *cmd);
 int dynamic_manager_set(struct ksu_manager_cmd *cmd);
 
 // KSU_EXTENSION_HIDEAPPS
+struct hideapps_meta_info {
+    uint32_t uapi_version;
+    uint32_t supported_flags;
+    uint32_t global_flags;
+    bool enabled;
+    uint32_t app_count;
+    uint32_t custom_path_count;
+    uint32_t cloak_pkg_count;
+    uint32_t active_vfs_inodes;
+};
+
 bool hideapps_is_supported();
 bool hideapps_is_enabled();
 bool hideapps_set_enabled(bool enabled);
 int hideapps_get_state(uint32_t *out_flags, uint32_t *out_count, bool *out_enabled);
+bool hideapps_get_meta(hideapps_meta_info *out);
 bool hideapps_set_flags(uint32_t flags);
-int hideapps_add(const char *pkg);
+int hideapps_add(const char *pkg, uint32_t profile = 0, uint32_t flags = 0);
+int hideapps_set_app_policy(const char *pkg, uint32_t profile, uint32_t flags, bool add_if_missing);
 int hideapps_remove(const char *pkg);
 int hideapps_set_all(const char *pkgs, uint32_t len);
 int hideapps_wipe();
-int hideapps_list(std::string &out);
+int hideapps_list(std::string &out, bool v2 = false);
 bool hideapps_is_uid_hidden(int uid);
+bool hideapps_audit_uid(int uid, uint32_t *out_eff_flags, uint32_t *out_status_bits);
+int hideapps_custom_paths_list(std::string &out);
+int hideapps_custom_paths_set_all(const char *paths, uint32_t len);
+int hideapps_custom_path_op(uint32_t sub_op, const char *path);
+int hideapps_cloak_pkgs_list(std::string &out);
+int hideapps_cloak_pkgs_set_all(const char *pkgs, uint32_t len);
+int hideapps_cloak_pkg_op(uint32_t sub_op, const char *pkg);
 
 bool get_allow_list(struct ksu_new_get_allow_list_cmd *);
 

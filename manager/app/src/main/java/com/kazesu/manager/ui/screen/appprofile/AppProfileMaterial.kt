@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.SelectableDropdownMenuItem
@@ -75,6 +77,7 @@ import com.kazesu.manager.ui.component.material.ExpressiveScaffold
 import com.kazesu.manager.ui.component.material.ExpressiveToggleButton
 import com.kazesu.manager.ui.component.material.SegmentedColumn
 import com.kazesu.manager.ui.component.material.SegmentedListItem
+import com.kazesu.manager.ui.component.material.SegmentedSwitchItem
 import com.kazesu.manager.ui.component.material.ExpressiveSwitch
 import com.kazesu.manager.ui.component.material.SnackBarHost
 import com.kazesu.manager.ui.component.material.TopBarBackButton
@@ -152,6 +155,11 @@ fun AppProfileScreenMaterial(
             temporaryRoot = state.temporaryRoot,
             onTemporaryRootChange = actions.onTemporaryRootChange,
             onTemporaryRootGrant = actions.onTemporaryRootGrant,
+            hideappsSupported = state.hideappsSupported,
+            isHiddenInHideapps = state.isHiddenInHideapps,
+            hideappsProfileLabel = state.hideappsProfileLabel,
+            onToggleHideapps = actions.onToggleHideapps,
+            onOpenHideappsSu = actions.onOpenHideappsSu,
         )
     }
 }
@@ -171,6 +179,11 @@ private fun AppProfileInner(
     temporaryRoot: Boolean = false,
     onTemporaryRootChange: (Boolean) -> Unit = {},
     onTemporaryRootGrant: (Long?) -> Unit = {},
+    hideappsSupported: Boolean = false,
+    isHiddenInHideapps: Boolean = false,
+    hideappsProfileLabel: String = "",
+    onToggleHideapps: (Boolean) -> Unit = {},
+    onOpenHideappsSu: () -> Unit = {},
     isUidGroup: Boolean = false,
     isSpecialApp: Boolean = false,
     affectedApps: List<SuperUserViewModel.AppInfo> = emptyList(),
@@ -279,6 +292,36 @@ private fun AppProfileInner(
                 granted = isRootGranted,
                 onEnabledChange = onTemporaryRootChange,
                 onChoose = onTemporaryRootGrant,
+            )
+        }
+
+        if (hideappsSupported) {
+            SegmentedColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                content = listOf(
+                    {
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.VisibilityOff,
+                            title = stringResource(R.string.hideapps_appprofile_title),
+                            summary = if (isHiddenInHideapps) {
+                                stringResource(R.string.hideapps_appprofile_summary_on, hideappsProfileLabel)
+                            } else {
+                                stringResource(R.string.hideapps_appprofile_summary_off)
+                            },
+                            checked = isHiddenInHideapps,
+                            onCheckedChange = onToggleHideapps,
+                        )
+                    },
+                    {
+                        SegmentedListItem(
+                            onClick = onOpenHideappsSu,
+                            leadingContent = { Icon(Icons.Filled.Shield, contentDescription = null) },
+                            headlineContent = { Text(stringResource(R.string.hideapps_appprofile_open)) },
+                        )
+                    },
+                ),
             )
         }
 

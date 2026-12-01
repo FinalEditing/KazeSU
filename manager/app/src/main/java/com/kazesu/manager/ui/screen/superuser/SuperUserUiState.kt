@@ -56,4 +56,4 @@ data class StatusMeta(
 )
 
 
-internal enum class AppFilter { All, Root, Custom }
+internal enum class AppFilter { All, Root, Custom, Hideapps }

@@ -256,27 +256,84 @@ struct ksu_version_spoof_cmd {
 };
 
 /* 6. HIDEAPPS SU */
-#define KSU_HIDEAPPS_IO_OP_ADD       1u /* arg: NUL-terminated package name */
-#define KSU_HIDEAPPS_IO_OP_DEL       2u /* arg: NUL-terminated package name */
-#define KSU_HIDEAPPS_IO_OP_LIST      3u /* arg: user buf receiving "pkg\tuid\n..." */
-#define KSU_HIDEAPPS_IO_OP_SET_ALL   4u /* arg: newline/comma-separated package list */
-#define KSU_HIDEAPPS_IO_OP_GET_STATE 5u /* out: flags, uid=count, buf_size=enabled */
-#define KSU_HIDEAPPS_IO_OP_SET_FLAGS 6u /* in: flags bitmask */
-#define KSU_HIDEAPPS_IO_OP_CHECK_UID 7u /* in: uid, out: flags (0/1) */
+#define KSU_HIDEAPPS_UAPI_VERSION 3u
 
-#define KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT (1u << 0)
-#define KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE      (1u << 1)
-#define KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   (1u << 2)
-#define KSU_HIDEAPP_FLAG_SELINUX_MASK       (1u << 3)
-#define KSU_HIDEAPP_FLAG_PROC_UID_HIDE      (1u << 4)
-#define KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE   (1u << 5)
-#define KSU_HIDEAPP_FLAG_COVER_ISOLATED     (1u << 6)
+#define KSU_HIDEAPPS_IO_OP_ADD            1u /* arg: NUL-terminated pkg; optional uid=profile, flags=custom_flags */
+#define KSU_HIDEAPPS_IO_OP_DEL            2u /* arg: NUL-terminated package name */
+#define KSU_HIDEAPPS_IO_OP_LIST           3u /* arg: user buf receiving "pkg\tuid\n..." */
+#define KSU_HIDEAPPS_IO_OP_SET_ALL        4u /* arg: newline/comma list ("pkg" or "pkg\tprofile\tflags") */
+#define KSU_HIDEAPPS_IO_OP_GET_STATE      5u /* out: flags, uid=count, buf_size=enabled */
+#define KSU_HIDEAPPS_IO_OP_SET_FLAGS      6u /* in: global flags bitmask */
+#define KSU_HIDEAPPS_IO_OP_CHECK_UID      7u /* in: uid; out: flags (0/1), buf_size=effective_flags */
+#define KSU_HIDEAPPS_IO_OP_SET_APP_POLICY 8u /* in: arg=pkg, uid=profile, flags=custom_flags, buf_size=auto_add */
+#define KSU_HIDEAPPS_IO_OP_GET_APP_POLICY 9u /* in: arg=pkg; out: uid=profile, flags=custom_flags, buf_size=appid */
+#define KSU_HIDEAPPS_IO_OP_LIST_V2        10u /* arg: "pkg\tuid\tprofile\tcustom_flags\teffective_flags\n" */
+#define KSU_HIDEAPPS_IO_OP_CUSTOM_PATHS   11u /* in: uid=sub_op (0=list,1=add,2=del,3=set_all,4=clear) */
+#define KSU_HIDEAPPS_IO_OP_CLOAK_PKGS     12u /* in: uid=sub_op (0=list,1=add,2=del,3=set_all,4=clear) */
+#define KSU_HIDEAPPS_IO_OP_AUDIT_UID      13u /* in: uid; out: flags=effective_flags, buf_size=audit_bits */
+#define KSU_HIDEAPPS_IO_OP_GET_META       14u /* in/out: arg -> struct ksu_hideapps_meta */
+
+/* Sub-operations for CUSTOM_PATHS and CLOAK_PKGS */
+#define KSU_HIDEAPPS_SUBOP_LIST    0u
+#define KSU_HIDEAPPS_SUBOP_ADD     1u
+#define KSU_HIDEAPPS_SUBOP_DEL     2u
+#define KSU_HIDEAPPS_SUBOP_SET_ALL 3u
+#define KSU_HIDEAPPS_SUBOP_CLEAR   4u
+
+/* Per-app isolation profiles */
+#define KSU_HIDEAPP_PROFILE_GLOBAL  0u /* Inherit global hideapps flags */
+#define KSU_HIDEAPP_PROFILE_BANKING 1u /* Strict all-layer isolation */
+#define KSU_HIDEAPP_PROFILE_GAMING  2u /* Anti-cheat runtime & filesystem isolation */
+#define KSU_HIDEAPP_PROFILE_LIGHT   3u /* Minimal supercall + VFS + mount + proc + nomount */
+#define KSU_HIDEAPP_PROFILE_CUSTOM  4u /* Use per-app explicit bitmask */
+#define KSU_HIDEAPP_PROFILE_MAX     KSU_HIDEAPP_PROFILE_CUSTOM
+
+/* Protection layer bitmask flags (bits 0..11) */
+#define KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT  (1u << 0)
+#define KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE       (1u << 1)
+#define KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE    (1u << 2)
+#define KSU_HIDEAPP_FLAG_SELINUX_MASK        (1u << 3)
+#define KSU_HIDEAPP_FLAG_PROC_UID_HIDE       (1u << 4)
+#define KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE    (1u << 5)
+#define KSU_HIDEAPP_FLAG_COVER_ISOLATED      (1u << 6)
+#define KSU_HIDEAPP_FLAG_MAPS_SANITIZE       (1u << 7)
+#define KSU_HIDEAPP_FLAG_KALLSYMS_UNAME_HIDE (1u << 8)
+#define KSU_HIDEAPP_FLAG_CUSTOM_VFS_PATHS    (1u << 9)
+#define KSU_HIDEAPP_FLAG_COMPANION_CLOAK     (1u << 10)
+#define KSU_HIDEAPP_FLAG_NOMOUNT_BYPASS      (1u << 11)
+
 #define KSU_HIDEAPP_FLAGS_ALL \
-    (KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT | KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE | \
-     KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   | KSU_HIDEAPP_FLAG_SELINUX_MASK  | \
-     KSU_HIDEAPP_FLAG_PROC_UID_HIDE      | KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE | \
-     KSU_HIDEAPP_FLAG_COVER_ISOLATED)
+    (KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT  | KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE | \
+     KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE    | KSU_HIDEAPP_FLAG_SELINUX_MASK  | \
+     KSU_HIDEAPP_FLAG_PROC_UID_HIDE       | KSU_HIDEAPP_FLAG_CMDLINE_SANITIZE | \
+     KSU_HIDEAPP_FLAG_COVER_ISOLATED      | KSU_HIDEAPP_FLAG_MAPS_SANITIZE | \
+     KSU_HIDEAPP_FLAG_KALLSYMS_UNAME_HIDE | KSU_HIDEAPP_FLAG_CUSTOM_VFS_PATHS | \
+     KSU_HIDEAPP_FLAG_COMPANION_CLOAK     | KSU_HIDEAPP_FLAG_NOMOUNT_BYPASS)
 #define KSU_HIDEAPP_FLAGS_DEFAULT KSU_HIDEAPP_FLAGS_ALL
+
+#define KSU_HIDEAPP_FLAGS_PROFILE_BANKING KSU_HIDEAPP_FLAGS_ALL
+#define KSU_HIDEAPP_FLAGS_PROFILE_GAMING \
+    (KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT | KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE | \
+     KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   | KSU_HIDEAPP_FLAG_PROC_UID_HIDE | \
+     KSU_HIDEAPP_FLAG_COVER_ISOLATED     | KSU_HIDEAPP_FLAG_MAPS_SANITIZE | \
+     KSU_HIDEAPP_FLAG_CUSTOM_VFS_PATHS   | KSU_HIDEAPP_FLAG_COMPANION_CLOAK | \
+     KSU_HIDEAPP_FLAG_NOMOUNT_BYPASS)
+#define KSU_HIDEAPP_FLAGS_PROFILE_LIGHT \
+    (KSU_HIDEAPP_FLAG_SUPERCALL_BLACKOUT | KSU_HIDEAPP_FLAG_VFS_AUTO_HIDE | \
+     KSU_HIDEAPP_FLAG_MOUNT_FORCE_HIDE   | KSU_HIDEAPP_FLAG_PROC_UID_HIDE | \
+     KSU_HIDEAPP_FLAG_NOMOUNT_BYPASS)
+
+/* Bitfields returned in cmd.buf_size by KSU_HIDEAPPS_IO_OP_AUDIT_UID */
+#define KSU_HIDEAPPS_AUDIT_HIDDEN           (1u << 0)
+#define KSU_HIDEAPPS_AUDIT_ISOLATED         (1u << 1)
+#define KSU_HIDEAPPS_AUDIT_MANAGER          (1u << 2)
+#define KSU_HIDEAPPS_AUDIT_CUSTOM_POLICY    (1u << 3)
+#define KSU_HIDEAPPS_AUDIT_NOMOUNT_BYPASS   (1u << 4)
+#define KSU_HIDEAPPS_AUDIT_LIVE_TASK_TIF    (1u << 5)
+#define KSU_HIDEAPPS_AUDIT_VFS_MARKED       (1u << 6)
+#define KSU_HIDEAPPS_AUDIT_COMPANION_CLOAK  (1u << 7)
+#define KSU_HIDEAPPS_AUDIT_PROFILE_SHIFT    8u
+#define KSU_HIDEAPPS_AUDIT_PROFILE_MASK     0xFF00u
 
 struct ksu_extension_hideapps_cmd {
     __u32 op;
@@ -284,6 +341,17 @@ struct ksu_extension_hideapps_cmd {
     __u32 uid;
     __u32 buf_size;
     __aligned_u64 arg;
+};
+
+struct ksu_hideapps_meta {
+    __u32 uapi_version;
+    __u32 supported_flags;
+    __u32 global_flags;
+    __u32 enabled;
+    __u32 app_count;
+    __u32 custom_path_count;
+    __u32 cloak_pkg_count;
+    __u32 active_vfs_inodes;
 };
 
 /* IOCTL command: one ioctl, extension handlers are enumerated above. */

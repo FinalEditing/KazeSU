@@ -269,6 +269,9 @@ pub fn on_boot_completed() {
 
     crate::preinit::on_boot_completed();
 
+    // Ensure Hideapps SU NoMount exclusions stay reconciled after userspace storage comes up.
+    crate::hideapps::reconcile_nomount();
+
     // This boot succeeded: reset the bootloop-protection counter.
     if let Err(e) = crate::bootloop::on_boot_completed() {
         warn!("bootloop protection reset failed: {e:#}");

@@ -21,14 +21,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import com.kazesu.manager.Natives
 import com.kazesu.manager.R
+import com.kazesu.manager.data.hideapps.HideappsRepositoryImpl
+import com.kazesu.manager.data.hideapps.HideappsSmartDetector
 import com.kazesu.manager.ui.LocalUiMode
 import com.kazesu.manager.ui.UiMode
 import com.kazesu.manager.ui.navigation3.LocalNavigator
 import com.kazesu.manager.ui.navigation3.Route
+import com.kazesu.manager.ui.screen.hideapps.labelRes
 import com.kazesu.manager.ui.util.forceStopApp
 import com.kazesu.manager.ui.util.getSepolicy
 import com.kazesu.manager.ui.util.launchApp
@@ -120,6 +125,27 @@ fun AppProfileScreen(uid: Int) {
 
     var temporaryEnabled by rememberSaveable(uid) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var hideappsSupported by remember(uid) { mutableStateOf(false) }
+    var isHiddenInHideapps by remember(uid, packageName) { mutableStateOf(appGroup.isHideapp) }
+    var hideappsProfileRes by remember(uid, packageName) { mutableStateOf(R.string.hideapps_profile_global) }
+    val hideappsRepo = remember { HideappsRepositoryImpl() }
+
+    LaunchedEffect(uid, packageName) {
+        withContext(Dispatchers.IO) {
+            val kernelState = hideappsRepo.readState()
+            val entry = kernelState.entries[packageName]
+            Triple(
+                kernelState.supported && !primaryAppInfo.special && !appGroup.apps.let { it.size > 1 },
+                entry != null || kernelState.hiddenPackages.contains(packageName),
+                entry?.profile?.labelRes() ?: R.string.hideapps_profile_global,
+            )
+        }.let { (sup, hidden, profRes) ->
+            hideappsSupported = sup && packageName != context.packageName
+            isHiddenInHideapps = hidden
+            hideappsProfileRes = profRes
+        }
+    }
+
     LaunchedEffect(uid) {
         temporaryEnabled = TemporaryRoot.status(uid) in listOf("timed", "boot")
         while (true) {
@@ -186,6 +212,9 @@ fun AppProfileScreen(uid: Int) {
         appGroup = appGroup,
         sharedUserId = sharedUserId,
         temporaryRoot = temporaryEnabled,
+        hideappsSupported = hideappsSupported,
+        isHiddenInHideapps = isHiddenInHideapps,
+        hideappsProfileLabel = stringResource(hideappsProfileRes),
     )
 
     val actions = AppProfileActions(
@@ -193,6 +222,43 @@ fun AppProfileScreen(uid: Int) {
         onLaunchApp = ::launchApp,
         onForceStopApp = ::forceStopApp,
         onRestartApp = ::restartApp,
+        onToggleHideapps = { hide ->
+            if (!saving && hideappsSupported) {
+                saving = true
+                scope.launch {
+                    val cat = HideappsSmartDetector.classify(packageName, primaryAppInfo.label)
+                    val targetProf = HideappsSmartDetector.recommendedProfile(cat)
+                    val ok = withContext(Dispatchers.IO) {
+                        if (hide) {
+                            hideappsRepo.addPackage(
+                                packageName = packageName,
+                                uid = uid,
+                                revokeRootFirst = profile.allowSu,
+                                forceStop = hideappsRepo.autoForceStop,
+                                profile = targetProf,
+                            )
+                        } else {
+                            hideappsRepo.removePackage(packageName)
+                        }
+                    }
+                    if (ok) {
+                        isHiddenInHideapps = hide
+                        if (hide) {
+                            hideappsProfileRes = targetProf.labelRes()
+                            if (profile.allowSu) {
+                                profile = Natives.getAppProfile(packageName, uid)
+                                temporaryEnabled = false
+                            }
+                        }
+                        viewModel.loadAppList()
+                    } else {
+                        showMessage(failToUpdateAppProfile)
+                    }
+                    saving = false
+                }
+            }
+        },
+        onOpenHideappsSu = dropUnlessResumed { navigator.push(Route.HideappsSu) },
         onViewTemplate = { templateId ->
             getTemplateInfoById(templateId)?.let { info ->
                 navigator.push(Route.TemplateEditor(info, true))
