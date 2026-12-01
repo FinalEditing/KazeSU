@@ -79,7 +79,7 @@ fun rememberSusfsInfo(
             if (supported) {
                 val version = getSuSFSVersion().trim()
                 val hookLabel = when (val type = Natives.getHookType()) {
-                    "Manual" -> manualHookLabel
+                    "Manual", "Manual Hook" -> manualHookLabel
                     "Inline" -> inlineHookLabel
                     else -> type
                 }.takeIf { it.isNotBlank() }?.let { "($it)" }.orEmpty()
@@ -112,7 +112,8 @@ fun rememberHookTypeLabel(
         if (!isManager) return@remember null
         val rawType = runCatching { Natives.getHookType() }.getOrNull() ?: return@remember null
         when (rawType) {
-            "Manual" -> manualHookText
+            "Manual", "Manual Hook" -> manualHookText
+            "Inline" -> inlineHookText
             "Tracepoint" -> tracepointHookText
             else -> rawType.ifBlank { unknownHookText }
         }

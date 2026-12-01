@@ -39,6 +39,7 @@ import com.kazesu.manager.data.repository.KEY_HOME_STATUS_WIDTH_FRACTION
 import com.kazesu.manager.data.repository.KEY_SHOW_HOME_CARD_IMAGE_WITHOUT_BACKGROUND
 import java.io.File
 import com.kazesu.manager.getKernelVersion
+import com.kazesu.manager.getRealKernelVersion
 import com.kazesu.manager.ksuApp
 import com.kazesu.manager.ui.screen.home.HomeLoadState
 import com.kazesu.manager.ui.screen.home.HomeUiState
@@ -247,11 +248,12 @@ class HomeViewModel(
 
     private suspend fun buildState(): HomeUiState {
         val kernelVersion = getKernelVersion()
+        val realKernelVersion = getRealKernelVersion()
         val isManager = Natives.isManager
         val ksuVersion = if (isManager) Natives.version else null
         val kernelUAPIVersion = if (isManager) Natives.kernelUAPIVersion else null
         val managerUAPIVersion = Natives.managerUAPIVersion
-        val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
+        val lkmMode = ksuVersion?.let { if (realKernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
         val kernelFullVersion = if (isManager) Natives.getFullVersion() else null

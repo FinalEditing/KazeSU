@@ -23,7 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kazesu.manager.R
-import com.kazesu.manager.getKernelVersion
+import com.kazesu.manager.getRealKernelVersion
 import com.kazesu.manager.ui.LocalUiMode
 import com.kazesu.manager.ui.UiMode
 import com.kazesu.manager.ui.component.choosekmidialog.ChooseKmiDialog
@@ -129,7 +129,7 @@ fun InstallScreen(
     val defaultPartition by produceState(initialValue = "") { value = getDefaultPartition() }
     val rootAvailable by produceState(initialValue = false) { value = rootAvailable() }
     val isAbDevice by produceState(initialValue = false) { value = isAbDevice() }
-    val isGkiDevice by produceState(initialValue = false) { value = getKernelVersion().isGKI() }
+    val isGkiDevice by produceState(initialValue = false) { value = getRealKernelVersion().isGKI() }
 
     val selectFileTip = stringResource(id = R.string.select_file_tip, defaultPartition)
 

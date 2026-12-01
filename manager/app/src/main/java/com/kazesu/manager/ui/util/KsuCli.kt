@@ -18,6 +18,7 @@ import kotlinx.parcelize.Parcelize
 import com.kazesu.manager.BuildConfig
 import com.kazesu.manager.Natives
 import com.kazesu.manager.R
+import com.kazesu.manager.getRealKernelVersion
 import com.kazesu.manager.core.tasks.BootKernelVersion
 import com.kazesu.manager.core.tasks.ExtractImage
 import com.kazesu.manager.core.tasks.ProbeResult
@@ -783,7 +784,7 @@ suspend fun getDefaultPartition(): String = withContext(Dispatchers.IO) {
         val cmd = "boot-info default-partition"
         ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} $cmd").trim()
     } else {
-        if (!Os.uname().release.contains("android12-")) "init_boot" else "boot"
+        if (!getRealKernelVersion().isGKI() || Os.uname().release.contains("android12-")) "boot" else "init_boot"
     }
 }
 

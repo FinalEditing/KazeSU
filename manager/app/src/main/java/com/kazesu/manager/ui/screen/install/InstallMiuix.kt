@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kazesu.manager.R
-import com.kazesu.manager.getKernelVersion
+import com.kazesu.manager.getRealKernelVersion
 import com.kazesu.manager.ui.component.dialog.rememberConfirmDialog
 import com.kazesu.manager.ui.theme.LocalBackgroundImagePath
 import com.kazesu.manager.ui.theme.LocalEnableBlur
@@ -117,7 +117,7 @@ internal fun InstallScreenMiuix(
         value = isAbDevice()
     }
     val isGkiDevice by produceState(initialValue = false) {
-        value = getKernelVersion().isGKI()
+        value = getRealKernelVersion().isGKI()
     }
 
     AppScaffold(

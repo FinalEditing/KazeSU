@@ -45,7 +45,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kazesu.manager.R
-import com.kazesu.manager.getKernelVersion
+import com.kazesu.manager.getRealKernelVersion
 import com.kazesu.manager.ui.kernelFlash.KpmPatchOption
 import com.kazesu.manager.ui.component.dialog.rememberConfirmDialog
 import com.kazesu.manager.ui.component.material.ExpressiveScaffold
@@ -88,7 +88,7 @@ internal fun InstallScreenMaterial(
         value = isAbDevice()
     }
     val isGkiDevice by produceState(initialValue = false) {
-        value = getKernelVersion().isGKI()
+        value = getRealKernelVersion().isGKI()
     }
 
     LaunchedEffect(Unit) {
