@@ -111,6 +111,12 @@ class HideappsViewModelTest {
             HideappSmartCategory.NONE,
             HideappsSmartDetector.classify("com.google.android.gms", "Google Play services"),
         )
+        assertEquals(
+            HideappSmartCategory.DETECTOR,
+            HideappsSmartDetector.classify("com.eltavine.duckdetector", "Duck Detector"),
+        )
+        assertTrue(HideappsSmartDetector.isKnownCompanionApp("bin.mt.termex"))
+        assertTrue("/sdcard/MT2" in HideappsSmartDetector.presetTmpProbePaths)
     }
 
     @Test

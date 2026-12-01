@@ -65,6 +65,7 @@ object HideappsSmartDetector {
         "com.joeykrim.rootcheck",
         "com.kimchangyoun.rootbeerFresh.sample",
         "io.github.mhmrdd.libxposed.detector",
+        "com.eltavine.duckdetector",
     )
 
     private val DETECTOR_TOKENS = listOf(
@@ -72,6 +73,7 @@ object HideappsSmartDetector {
         "applistdetector",
         "nativecheck",
         "nativedetector",
+        "duckdetector",
         "keyattestation",
         "integritycheck",
         "safetynet",
@@ -189,12 +191,22 @@ object HideappsSmartDetector {
         "io.github.lsposed.manager",
         "com.termux",
         "moe.shizuku.privileged.api",
+        "moe.shizuku.redirectstorage",
         "rikka.appops",
         "com.aistra.hail",
         "bin.mt.plus",
+        "bin.mt.termex",
         "com.topjohnwu.magisk",
         "io.github.huskydg.magisk",
         "me.weishu.kernelsu",
+        "com.sevtinge.hyperceiler",
+        "github.tornaco.android.thanos",
+        "tornaco.apps.shortx",
+        "com.omarea.vtools",
+        "io.github.qauxv",
+        "xzr.konabess",
+        "xzr.hkf",
+        "me.gm.cleaner",
     )
 
     fun classify(packageName: String, appLabel: String = ""): HideappSmartCategory {
@@ -270,5 +282,6 @@ object HideappsSmartDetector {
         "/data/local/tmp/frida",
         "/data/local/tmp/re.frida.server",
         "/data/local/tmp/lsposed",
+        "/sdcard/MT2",
     )
 }

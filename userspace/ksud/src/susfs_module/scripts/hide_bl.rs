@@ -11,33 +11,34 @@ pub fn hide_bl_section() -> String {
 RESETPROP_BIN="/data/adb/ksu/bin/resetprop"
 
 check_reset_prop() {
-    local NAME=$1
-    local EXPECTED=$2
-    local VALUE=$("$RESETPROP_BIN" $NAME)
-    [ -z $VALUE ] || [ $VALUE = $EXPECTED ] || "$RESETPROP_BIN" $NAME $EXPECTED
+    local NAME="$1"
+    local EXPECTED="$2"
+    local VALUE="$("$RESETPROP_BIN" "$NAME" 2>/dev/null)"
+    [ -z "$VALUE" ] || [ "$VALUE" = "$EXPECTED" ] || "$RESETPROP_BIN" -n "$NAME" "$EXPECTED"
 }
 
 check_missing_prop() {
-    local NAME=$1
-    local EXPECTED=$2
-    local VALUE=$("$RESETPROP_BIN" $NAME)
-    [ -z $VALUE ] && "$RESETPROP_BIN" $NAME $EXPECTED
+    local NAME="$1"
+    local EXPECTED="$2"
+    local VALUE="$("$RESETPROP_BIN" "$NAME" 2>/dev/null)"
+    [ -z "$VALUE" ] && "$RESETPROP_BIN" -n "$NAME" "$EXPECTED"
 }
 
 check_missing_match_prop() {
-    local NAME=$1
-    local EXPECTED=$2
-    local VALUE=$("$RESETPROP_BIN" $NAME)
-    [ -z $VALUE ] || [ $VALUE = $EXPECTED ] || "$RESETPROP_BIN" $NAME $EXPECTED
-    [ -z $VALUE ] && "$RESETPROP_BIN" $NAME $EXPECTED
+    local NAME="$1"
+    local EXPECTED="$2"
+    local VALUE="$("$RESETPROP_BIN" "$NAME" 2>/dev/null)"
+    if [ -z "$VALUE" ] || [ "$VALUE" != "$EXPECTED" ]; then
+        "$RESETPROP_BIN" -n "$NAME" "$EXPECTED"
+    fi
 }
 
 contains_reset_prop() {
-    local NAME=$1
-    local CONTAINS=$2
-    local NEWVAL=$3
-    case "$("$RESETPROP_BIN" $NAME)" in
-        *"$CONTAINS"*) "$RESETPROP_BIN" $NAME $NEWVAL ;;
+    local NAME="$1"
+    local CONTAINS="$2"
+    local NEWVAL="$3"
+    case "$("$RESETPROP_BIN" "$NAME" 2>/dev/null)" in
+        *"$CONTAINS"*) "$RESETPROP_BIN" -n "$NAME" "$NEWVAL" ;;
     esac
 }
 "#
@@ -75,13 +76,15 @@ check_missing_match_prop "ro.boot.realmebootstate" "green"
 check_reset_prop "ro.boot.realme.lockstate" "1"
 check_reset_prop "ro.crypto.state" "encrypted"
 # Hide adb debugging traces
-resetprop "sys.usb.adb.disabled" " "
+"$RESETPROP_BIN" -n "sys.usb.adb.disabled" " "
 # Hide recovery boot mode
 contains_reset_prop "ro.bootmode" "recovery" "unknown"
 contains_reset_prop "ro.boot.bootmode" "recovery" "unknown"
 contains_reset_prop "vendor.boot.bootmode" "recovery" "unknown"
 # Hide cloudphone detection
-[ -n "$(resetprop ro.kernel.qemu)" ] && resetprop ro.kernel.qemu ""
+[ -n "$("$RESETPROP_BIN" ro.kernel.qemu 2>/dev/null)" ] && "$RESETPROP_BIN" -n ro.kernel.qemu ""
+# Compact/rebuild abnormal property areas so serials and tombstones remain consistent
+"$RESETPROP_BIN" -c 2>/dev/null || true
 "#
     .to_string()
 }

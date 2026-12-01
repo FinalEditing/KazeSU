@@ -9,6 +9,8 @@
 #include "extension.h"
 #include "uapi/extension.h"
 
+struct dentry;
+struct qstr;
 struct task_struct;
 
 /* Fast, lockless RCU hot-path queries (safe in atomic / tasklist_lock contexts). */
@@ -20,6 +22,7 @@ bool ksu_hideapps_is_manager_or_ksu_task(struct task_struct *task);
 bool ksu_hideapps_is_target_uid_hidden_for_current(uid_t uid);
 bool ksu_hideapps_is_target_task_hidden_for_current(struct task_struct *task);
 void ksu_hideapps_sanitize_uts(char *release, size_t rlen, char *version, size_t vlen);
+bool ksu_hideapps_should_hide_fuse_name(struct dentry *parent, const struct qstr *name);
 
 /* Lifecycle & throne/boot integration */
 void ksu_hideapps_load(void);
