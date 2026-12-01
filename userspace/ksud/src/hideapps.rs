@@ -11,11 +11,11 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::defs;
+use crate::{defs, ksu_uapi, ksucalls, nomount, prop_sanitize};
 use crate::extension_id::ExtensionId;
-use crate::{ksu_uapi, ksucalls, nomount};
 
 const NOMOUNT_TRACK_PATH: &str = "/data/adb/ksu/.hideapps_nomount_uids";
+const CLOAK_TRACK_PATH: &str = "/data/adb/ksu/.hideapps_auto_cloaked";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -629,7 +629,115 @@ pub fn cloak_list_cli() -> Result<()> {
     Ok(())
 }
 
-pub fn cloak_add_cli(package: &str) -> Result<()> {
+fn load_tracked_auto_cloak_pkgs() -> BTreeSet<String> {
+    let Ok(raw) = fs::read_to_string(CLOAK_TRACK_PATH) else {
+        return BTreeSet::new();
+    };
+    raw.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn save_tracked_auto_cloak_pkgs(pkgs: &BTreeSet<String>) {
+    let _ = fs::create_dir_all(defs::WORKING_DIR);
+    let body: String = pkgs.iter().map(|p| format!("{p}\n")).collect();
+    let _ = fs::write(CLOAK_TRACK_PATH, body);
+}
+
+fn installed_companion_packages() -> Vec<String> {
+    let Ok(raw) = fs::read_to_string("/data/system/packages.list") else {
+        return Vec::new();
+    };
+    let mut found = BTreeSet::new();
+    for line in raw.lines() {
+        let mut cols = line.split_whitespace();
+        let Some(pkg) = cols.next() else {
+            continue;
+        };
+        let Some(uid_str) = cols.next() else {
+            continue;
+        };
+        let Ok(uid) = uid_str.parse::<u32>() else {
+            continue;
+        };
+        if uid >= 10_000 && prop_sanitize::is_auto_cloak_companion_package(pkg) {
+            found.insert(pkg.to_owned());
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// Automatically cloak newly installed companion/terminal/Xposed packages (`com.termux`,
+/// `bin.mt.termex`, Xposed modules, etc.) without overriding user removals.
+pub fn reconcile_cloak() {
+    let Ok(state) = query_state() else {
+        return;
+    };
+    if !state.supported || !state.enabled {
+        return;
+    }
+
+    let current_text = fetch_io_string(
+        ksu_uapi::KSU_HIDEAPPS_IO_OP_CLOAK_PKGS,
+        ksu_uapi::KSU_HIDEAPPS_SUBOP_LIST,
+    )
+    .unwrap_or_default();
+    let current_cloak: BTreeSet<String> = current_text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+
+    let installed = installed_companion_packages();
+    let installed_set: BTreeSet<String> = installed.iter().cloned().collect();
+
+    // Keep track only of still-installed apps so uninstall + reinstall can re-auto-cloak cleanly.
+    let mut tracked: BTreeSet<String> = load_tracked_auto_cloak_pkgs()
+        .into_iter()
+        .filter(|pkg| installed_set.contains(pkg))
+        .collect();
+
+    let mut changed = false;
+    for pkg in installed {
+        if current_cloak.contains(&pkg) {
+            if tracked.insert(pkg) {
+                changed = true;
+            }
+            continue;
+        }
+        if tracked.contains(&pkg) {
+            continue;
+        }
+        if add_cloak_package_kernel(&pkg).is_ok() {
+            tracked.insert(pkg);
+            changed = true;
+        }
+    }
+
+    if changed {
+        save_tracked_auto_cloak_pkgs(&tracked);
+    }
+}
+
+pub fn cloak_sync_cli() -> Result<()> {
+    let installed = installed_companion_packages();
+    let mut tracked = load_tracked_auto_cloak_pkgs();
+    let mut added = 0usize;
+    for pkg in installed {
+        if add_cloak_package_kernel(&pkg).is_ok() {
+            tracked.insert(pkg);
+            added += 1;
+        }
+    }
+    save_tracked_auto_cloak_pkgs(&tracked);
+    println!("Synced {added} companion packages into Companion Cloak");
+    Ok(())
+}
+
+fn add_cloak_package_kernel(package: &str) -> Result<()> {
     let c_pkg = CString::new(package).context("Invalid package")?;
     let mut cmd = ksu_uapi::ksu_extension_hideapps_cmd {
         op: ksu_uapi::KSU_HIDEAPPS_IO_OP_CLOAK_PKGS,
@@ -641,6 +749,11 @@ pub fn cloak_add_cli(package: &str) -> Result<()> {
     unsafe {
         ksucalls::hideapps_io(&raw mut cmd)?;
     }
+    Ok(())
+}
+
+pub fn cloak_add_cli(package: &str) -> Result<()> {
+    add_cloak_package_kernel(package)?;
     println!("Added cloaked companion package {package}");
     Ok(())
 }

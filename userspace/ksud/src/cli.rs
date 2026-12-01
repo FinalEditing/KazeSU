@@ -372,6 +372,8 @@ enum HideappsCloakCmd {
     Remove { package: String },
     /// Clear all cloaked companion packages
     Clear,
+    /// Auto-detect and cloak installed terminal/Xposed/modding companions
+    Sync,
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -2132,6 +2134,7 @@ pub fn run() -> Result<()> {
                 HideappsCloakCmd::Add { package } => hideapps::cloak_add_cli(&package),
                 HideappsCloakCmd::Remove { package } => hideapps::cloak_remove_cli(&package),
                 HideappsCloakCmd::Clear => hideapps::cloak_clear_cli(),
+                HideappsCloakCmd::Sync => hideapps::cloak_sync_cli(),
             },
             HideappsCmd::Doctor { target, json } => hideapps::doctor_cli(&target, json),
             HideappsCmd::Status { json } => hideapps::status_cli(json),

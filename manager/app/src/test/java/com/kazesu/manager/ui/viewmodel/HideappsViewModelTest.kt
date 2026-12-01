@@ -116,6 +116,10 @@ class HideappsViewModelTest {
             HideappsSmartDetector.classify("com.eltavine.duckdetector", "Duck Detector"),
         )
         assertTrue(HideappsSmartDetector.isKnownCompanionApp("bin.mt.termex"))
+        assertTrue(HideappsSmartDetector.isKnownCompanionApp("com.termux.api"))
+        assertTrue(HideappsSmartDetector.isKnownCompanionApp("org.example.hidemyapplist"))
+        assertTrue(HideappsSmartDetector.isKnownCompanionApp("me.custom.trickystore"))
+        assertFalse(HideappsSmartDetector.isKnownCompanionApp("com.android.settings"))
         assertTrue("/sdcard/MT2" in HideappsSmartDetector.presetTmpProbePaths)
     }
 

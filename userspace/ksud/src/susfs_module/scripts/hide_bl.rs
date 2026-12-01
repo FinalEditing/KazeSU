@@ -83,8 +83,8 @@ contains_reset_prop "ro.boot.bootmode" "recovery" "unknown"
 contains_reset_prop "vendor.boot.bootmode" "recovery" "unknown"
 # Hide cloudphone detection
 [ -n "$("$RESETPROP_BIN" ro.kernel.qemu 2>/dev/null)" ] && "$RESETPROP_BIN" -n ro.kernel.qemu ""
-# Compact/rebuild abnormal property areas so serials and tombstones remain consistent
-"$RESETPROP_BIN" -c 2>/dev/null || true
+# Sanitize orphaned tombstones (e.g. service.adb.root) and clear ro.* serial counters
+"/data/adb/ksud" resetprop --sanitize 2>/dev/null || "$RESETPROP_BIN" --sanitize 2>/dev/null || "$RESETPROP_BIN" -c --force 2>/dev/null || true
 "#
     .to_string()
 }

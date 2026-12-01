@@ -68,10 +68,20 @@ class HideappsViewModel(
             )
 
             val cloakCandidates = items
-                .filter { !it.isSystemApp || HideappsSmartDetector.isKnownCompanionApp(it.packageName) || it.packageName in kernelState.cloakPackages }
+                .filter {
+                    val meta = it.appInfo?.packageInfo?.applicationInfo?.metaData
+                    !it.isSystemApp ||
+                        HideappsSmartDetector.isCompanionCandidate(it.packageName, meta) ||
+                        it.packageName in kernelState.cloakPackages
+                }
                 .sortedWith(
                     compareByDescending<HideappItem> { it.packageName in kernelState.cloakPackages }
-                        .thenByDescending { HideappsSmartDetector.isKnownCompanionApp(it.packageName) }
+                        .thenByDescending {
+                            HideappsSmartDetector.isCompanionCandidate(
+                                it.packageName,
+                                it.appInfo?.packageInfo?.applicationInfo?.metaData,
+                            )
+                        }
                         .thenByDescending { it.hasRootAccess }
                         .thenBy { it.label.lowercase() }
                 )

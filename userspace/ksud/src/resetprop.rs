@@ -2,13 +2,16 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use clap::error::ErrorKind;
 use log::info;
+use memmap2::MmapOptions;
 use prop_rs_android::resetprop::ResetProp;
 use prop_rs_android::sys_prop;
 use std::fmt;
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::time::Duration;
+
+use crate::prop_sanitize;
 
 #[derive(Debug)]
 struct WaitTimeoutError {
@@ -78,6 +81,10 @@ struct Args {
     #[arg(long = "force")]
     force: bool,
 
+    /// Clean orphaned tombstones (e.g. service.adb.root) and reset ro.* property serial counters.
+    #[arg(long = "sanitize")]
+    sanitize: bool,
+
     #[arg(
         allow_hyphen_values = true,
         trailing_var_arg = true,
@@ -143,6 +150,11 @@ fn run_from_args(args: &[String]) -> Result<()> {
         show_context: cli.show_context,
         rebuild: false,
     };
+
+    if cli.sanitize {
+        sanitize_property_areas(true)?;
+        return Ok(());
+    }
 
     // Validate: at most one special mode
     let special_modes = u8::from(cli.wait) + u8::from(cli.delete) + u8::from(cli.file.is_some());
@@ -278,5 +290,94 @@ pub fn load_system_prop_file(path: &Path) -> Result<()> {
     }
 
     info!("Loaded system.prop from {}", path.display());
+    Ok(())
+}
+
+fn clean_adb_root_area(rp: &ResetProp) {
+    if matches!(rp.get("service.adb.root").as_deref(), Some("1")) {
+        return;
+    }
+    let deleted = rp.delete("service.adb.root").unwrap_or(false);
+    let shell_areas = [
+        ("/dev/__properties__/u:object_r:shell_prop:s0", false),
+        (
+            "/dev/__properties__/appcompat_override/u:object_r:shell_prop:s0",
+            true,
+        ),
+    ];
+    for (area_path, appcompat) in shell_areas {
+        let p = Path::new(area_path);
+        if !p.exists() {
+            continue;
+        }
+        let has_orphan = deleted
+            || std::fs::read(p)
+                .is_ok_and(|bytes| prop_sanitize::contains_prop_name_bytes(&bytes, b"service.adb.root"));
+        if has_orphan {
+            let area_name = String::from("u:object_r:shell_prop:s0");
+            if let Err(e) = sys_prop::rebuild(&area_name, false, appcompat) {
+                log::warn!("failed to rebuild {area_path}: {e:?}");
+            }
+        }
+    }
+}
+
+fn sanitize_prop_dir(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut total_cleared = 0usize;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !fname.starts_with("u:object_r:") || !path.is_file() {
+            continue;
+        }
+        let Ok(file) = OpenOptions::new().read(true).write(true).open(&path) else {
+            continue;
+        };
+        // SAFETY: mapping tmpfs prop_area in-place to zero out immutable counter bits atomically.
+        let Ok(mut mmap) = (unsafe { MmapOptions::new().map_mut(&file) }) else {
+            continue;
+        };
+        let cleared = prop_sanitize::sanitize_prop_area_bytes(&mut mmap);
+        if cleared > 0 {
+            let _ = mmap.flush();
+            total_cleared += cleared;
+        }
+    }
+    total_cleared
+}
+
+/// Cleans orphaned property records (e.g. `service.adb.root`) and clears `ro.*` `serial_counter`
+/// bits across `/dev/__properties__` so raw mmap matches stock `init`.
+pub fn sanitize_property_areas(clean_adb_root: bool) -> Result<()> {
+    sys_prop::init().context("Failed to initialize system property API")?;
+
+    let rp = ResetProp {
+        skip_svc: true,
+        persistent: false,
+        persist_only: false,
+        verbose: false,
+        show_context: false,
+        rebuild: false,
+    };
+
+    if clean_adb_root {
+        clean_adb_root_area(&rp);
+    }
+
+    let _ = rp.rebuild_all(false);
+
+    let cleared_main = sanitize_prop_dir(Path::new("/dev/__properties__"));
+    let cleared_compat = sanitize_prop_dir(Path::new("/dev/__properties__/appcompat_override"));
+    if cleared_main + cleared_compat > 0 {
+        info!(
+            "resetprop sanitize cleared {} ro.*/boot serial counters",
+            cleared_main + cleared_compat
+        );
+    }
     Ok(())
 }

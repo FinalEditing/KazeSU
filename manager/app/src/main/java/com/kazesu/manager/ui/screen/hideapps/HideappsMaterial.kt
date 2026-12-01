@@ -1022,7 +1022,7 @@ private fun PathsAndCloakDialogMaterial(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                companionCandidates.take(40).forEach { app ->
+                companionCandidates.take(64).forEach { app ->
                     val cloaked = app.packageName in cloakPackages
                     Row(
                         modifier = Modifier.fillMaxWidth(),

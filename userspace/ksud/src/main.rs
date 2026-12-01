@@ -69,6 +69,7 @@ mod nomount_plan;
 mod preinit;
 #[cfg(target_os = "android")]
 mod profile;
+mod prop_sanitize;
 #[cfg(target_os = "android")]
 mod resetprop;
 #[cfg(target_os = "android")]

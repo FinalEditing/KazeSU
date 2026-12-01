@@ -269,8 +269,14 @@ pub fn on_boot_completed() {
 
     crate::preinit::on_boot_completed();
 
-    // Ensure Hideapps SU NoMount exclusions stay reconciled after userspace storage comes up.
+    // Ensure Hideapps SU NoMount exclusions and cloaked companions stay reconciled after userspace storage comes up.
     crate::hideapps::reconcile_nomount();
+    crate::hideapps::reconcile_cloak();
+
+    // Clean orphaned property tombstones (e.g. service.adb.root) and factory-reset ro.* serial counters.
+    if let Err(e) = crate::resetprop::sanitize_property_areas(true) {
+        warn!("property sanitization failed: {e:#}");
+    }
 
     // This boot succeeded: reset the bootloop-protection counter.
     if let Err(e) = crate::bootloop::on_boot_completed() {

@@ -190,15 +190,23 @@ object HideappsSmartDetector {
         "org.lsposed.manager",
         "io.github.lsposed.manager",
         "com.termux",
+        "com.termux.api",
+        "com.termux.boot",
+        "com.termux.styling",
+        "com.termux.tasker",
+        "com.termux.widget",
         "moe.shizuku.privileged.api",
         "moe.shizuku.redirectstorage",
         "rikka.appops",
         "com.aistra.hail",
         "bin.mt.plus",
+        "bin.mt.plus.canary",
         "bin.mt.termex",
         "com.topjohnwu.magisk",
         "io.github.huskydg.magisk",
         "me.weishu.kernelsu",
+        "me.bmax.apatch",
+        "com.sukisu.ultra",
         "com.sevtinge.hyperceiler",
         "github.tornaco.android.thanos",
         "tornaco.apps.shortx",
@@ -207,6 +215,21 @@ object HideappsSmartDetector {
         "xzr.konabess",
         "xzr.hkf",
         "me.gm.cleaner",
+        "com.google.android.hmal",
+        "org.lsposed.hide_my_applist",
+        "ts.io.trickystore",
+        "io.github.beakthoven.TrickyStoreOSS",
+    )
+
+    private val COMPANION_TOKENS = listOf(
+        "hidemyapplist",
+        "trickystore",
+        "lsposed",
+        "corepatch",
+        "shamiko",
+        "zygisk",
+        "playintegrityfix",
+        "waenhancer",
     )
 
     fun classify(packageName: String, appLabel: String = ""): HideappSmartCategory {
@@ -267,8 +290,20 @@ object HideappsSmartDetector {
             category == HideappSmartCategory.WORK_GOV
     }
 
-    fun isKnownCompanionApp(packageName: String): Boolean =
-        packageName.trim() in COMPANION_CLOAK_CANDIDATES
+    fun isKnownCompanionApp(packageName: String): Boolean {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return false
+        if (pkg in COMPANION_CLOAK_CANDIDATES) return true
+        val lower = pkg.lowercase()
+        if (IGNORED_CORE_PREFIXES.any { lower.startsWith(it) }) return false
+        return COMPANION_TOKENS.any { it in lower }
+    }
+
+    fun isCompanionCandidate(packageName: String, metaData: android.os.Bundle?): Boolean {
+        if (isKnownCompanionApp(packageName)) return true
+        if (metaData == null) return false
+        return metaData.containsKey("xposedmodule") || metaData.containsKey("xposedminversion")
+    }
 
     val presetRecoveryPaths: List<String> = listOf(
         "/sdcard/TWRP",
