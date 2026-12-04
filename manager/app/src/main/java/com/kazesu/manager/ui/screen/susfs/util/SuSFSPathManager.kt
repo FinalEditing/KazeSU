@@ -71,6 +71,11 @@ object SuSFSPathManager {
         } catch (_: Exception) { null }
     }
 
+    data class AppPathEntry(
+        val path: String,
+        val isLoopPath: Boolean = false,
+    )
+
     private fun checkPathExists(path: String): Boolean {
         return try {
             val shell = try { getRootShell() } catch (_: Exception) { null }
@@ -81,36 +86,70 @@ object SuSFSPathManager {
 
     private fun buildUidPath(uid: Int): String {
         val base = SuSFSConfig.CGROUP_BASE_PATH
-        val possiblePaths = listOf(
-            "$base/uid_$uid",
-            "$base/apps/uid_$uid",
-            "$base/system/uid_$uid",
-            "$base/freezer/uid_$uid",
-            "$base/memory/uid_$uid",
-            "$base/cpuset/uid_$uid",
-            "$base/cpu/uid_$uid"
+        val candidateRoots = listOf(
+            base,
+            "/acct",
+            "$base/apps",
+            "$base/system",
+            "$base/freezer",
+            "$base/memory",
+            "$base/cpuset",
+            "$base/cpu",
         )
-        for (path in possiblePaths) {
-            if (checkPathExists(path)) return path
+        return try {
+            val rootsArg = candidateRoots.joinToString(" ") { SuSFSConfig.shellQuote(it) }
+            val out = mutableListOf<String>()
+            val cmd = """
+                found=""
+                for d in $rootsArg; do
+                    if [ -d "${'$'}d/uid_$uid" ]; then found="${'$'}d/uid_$uid"; break; fi
+                done
+                if [ -z "${'$'}found" ]; then
+                    for d in $rootsArg; do
+                        if [ -d "${'$'}d/uid_0" ] || [ -d "${'$'}d/uid_1000" ]; then found="${'$'}d/uid_$uid"; break; fi
+                    done
+                fi
+                echo "${'$'}{found:-$base/uid_$uid}"
+            """.trimIndent()
+            val res = getRootShell().newJob().add(cmd).to(out, null).exec()
+            out.firstOrNull()?.trim()?.takeIf { res.isSuccess && it.isNotEmpty() } ?: "$base/uid_$uid"
+        } catch (_: Exception) {
+            for (root in candidateRoots) {
+                val path = "$root/uid_$uid"
+                if (checkPathExists(path)) return path
+            }
+            "$base/uid_$uid"
         }
-        return possiblePaths[0]
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     @SuppressLint("StringFormatMatches")
-    suspend fun getAppPaths(context: Context, packageName: String): List<String> {
-        val uid = getAppUid(context, packageName) ?: return emptyList()
-        return listOf(
-            "${SuSFSConfig.DEFAULT_ANDROID_DATA_PATH}/$packageName",
-            "${SuSFSConfig.MEDIA_DATA_PATH}/$packageName",
-            buildUidPath(uid)
+    suspend fun getAppPathEntries(context: Context, packageName: String): List<AppPathEntry> = withContext(Dispatchers.IO) {
+        val uid = getAppUid(context, packageName) ?: return@withContext emptyList()
+        listOf(
+            AppPathEntry("${SuSFSConfig.DEFAULT_ANDROID_DATA_PATH}/$packageName", isLoopPath = false),
+            AppPathEntry("${SuSFSConfig.MEDIA_DATA_PATH}/$packageName", isLoopPath = false),
+            // Per-UID cgroup dirs are ephemeral (created when the app starts, removed when it stops),
+            // so they must be registered via sus_path_loop rather than one-shot add_sus_path.
+            AppPathEntry(buildUidPath(uid), isLoopPath = true),
         )
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
+    @SuppressLint("StringFormatMatches")
+    suspend fun getAppPaths(context: Context, packageName: String): List<String> =
+        getAppPathEntries(context, packageName).map { it.path }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
     suspend fun addAppPaths(context: Context, packageName: String): Boolean {
-        val paths = getAppPaths(context, packageName)
-        val results = paths.map { addSusPathInternal(context, it, showToast = false) }
+        val entries = getAppPathEntries(context, packageName)
+        val results = entries.map { entry ->
+            if (entry.isLoopPath) {
+                addSusLoopPathWithResult(entry.path, flagIfPresent = true).isSuccess
+            } else {
+                addSusPathInternal(context, entry.path, showToast = false)
+            }
+        }
         return results.isNotEmpty() && results.all { it }
     }
 
@@ -171,23 +210,40 @@ object SuSFSPathManager {
     private fun isValidLoopPath(path: String): Boolean =
         !path.startsWith("/storage/") && !path.startsWith("/sdcard/")
 
+    suspend fun addSusLoopPathWithResult(
+        path: String,
+        flagIfPresent: Boolean = false,
+    ): SuSFSCommands.CommandResult {
+        if (!isValidLoopPath(path)) {
+            return SuSFSCommands.CommandResult(false, "", "Invalid loop path: $path")
+        }
+        val result = SuSFSCommands.executeSusfsCommandWithOutput(
+            "add-sus-path-loop ${SuSFSConfig.shellQuote(path)}"
+        )
+        val success = result.isSuccess && !result.output.contains("not found, skip adding")
+        if (success) {
+            if (flagIfPresent && checkPathExists(path)) {
+                SuSFSCommands.executeSusfsCommandDirect("add-sus-path ${SuSFSConfig.shellQuote(path)}")
+            }
+            SuSFSRepository.saveSusLoopPaths(SuSFSRepository.getSusLoopPaths() + path)
+            if (SuSFSRepository.isAutoStartEnabled()) {
+                check(SuSFSCommands.updateMagiskModule()) { "Failed to update SUSFS boot module" }
+            }
+        }
+        return result.copy(isSuccess = success)
+    }
+
     @SuppressLint("StringFormatInvalid")
     private suspend fun addSusLoopPathInternal(context: Context, path: String, showToast: Boolean = true): Boolean {
         if (!isValidLoopPath(path)) {
             if (showToast) showToast(context, context.getString(R.string.susfs_invalid_loop_path))
             return false
         }
-        val result = SuSFSCommands.executeSusfsCommandWithOutput(
-            "add-sus-path-loop ${SuSFSConfig.shellQuote(path)}"
-        )
-        val isActuallySuccessful = result.isSuccess && !result.output.contains("not found, skip adding")
-        if (isActuallySuccessful) {
-            SuSFSRepository.saveSusLoopPaths(SuSFSRepository.getSusLoopPaths() + path)
-            if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
-        } else if (showToast) {
+        val result = addSusLoopPathWithResult(path)
+        if (!result.isSuccess && showToast) {
             showToast(context, result.errorOutput.ifEmpty { context.getString(R.string.susfs_add_loop_path_failed) })
         }
-        return isActuallySuccessful
+        return result.isSuccess
     }
 
     suspend fun addSusLoopPath(context: Context, path: String): Boolean = addSusLoopPathInternal(context, path, showToast = true)

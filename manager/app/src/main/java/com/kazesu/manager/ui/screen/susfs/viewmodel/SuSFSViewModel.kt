@@ -524,8 +524,8 @@ class SuSFSViewModel(
     fun addAppPaths(context: Context, packages: List<String>) = performOperation {
         beginResults()
         packages.forEach { packageName ->
-            val paths = SuSFSPathManager.getAppPaths(context, packageName)
-            if (paths.isEmpty()) {
+            val entries = SuSFSPathManager.getAppPathEntries(context, packageName)
+            if (entries.isEmpty()) {
                 appendResult(
                     ConfigResult(
                         packageName,
@@ -535,12 +535,16 @@ class SuSFSViewModel(
                     )
                 )
             } else {
-                paths.forEach { path ->
+                entries.forEach { entry ->
                     reportVerified(
                         context = context,
-                        name = path,
+                        name = entry.path,
                         operation = {
-                            val result = SuSFSPathManager.addSusPathWithResult(path)
+                            val result = if (entry.isLoopPath) {
+                                SuSFSPathManager.addSusLoopPathWithResult(entry.path, flagIfPresent = true)
+                            } else {
+                                SuSFSPathManager.addSusPathWithResult(entry.path)
+                            }
                             check(result.isSuccess) {
                                 result.errorOutput.ifBlank { result.output }.ifBlank {
                                     context.getString(R.string.config_command_rejected)
@@ -551,7 +555,10 @@ class SuSFSViewModel(
                         verify = {
                             SuSFSRuntimeVerifier.verifyPath(
                                 supported = true,
-                                active = SuSFSCommands.verifyPathState("sus-path", path),
+                                active = SuSFSCommands.verifyPathState(
+                                    if (entry.isLoopPath) "sus-path-loop" else "sus-path",
+                                    entry.path,
+                                ),
                             )
                         },
                     )
