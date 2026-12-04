@@ -28,8 +28,14 @@ fun FeatureTogglesContent(
     onEnableAvcLogSpoofingChange: (Boolean) -> Unit,
     hideSusMountsForAllProcs: Boolean,
     onHideSusMountsForAllProcsChange: (Boolean) -> Unit,
+    runtimeVerificationSupported: Boolean = false,
 ) {
-    com.kazesu.manager.ui.component.ConfigStatusNote(stringResource(R.string.config_status_explanation))
+    com.kazesu.manager.ui.component.ConfigStatusNote(
+        stringResource(
+            if (runtimeVerificationSupported) R.string.config_status_explanation_verified
+            else R.string.config_status_explanation
+        )
+    )
     when (LocalUiMode.current) {
         UiMode.Material -> {
             SegmentedColumn(

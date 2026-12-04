@@ -149,6 +149,8 @@ object SuSFSRepository {
 
     @SuppressLint("StringFormatMatches")
     suspend fun setUname(context: Context, unameValue: String, buildTimeValue: String): Boolean {
+        val effectiveUname = unameValue.trim().ifBlank { SuSFSConfig.DEFAULT_UNAME }
+        val effectiveBuildTime = buildTimeValue.trim().ifBlank { SuSFSConfig.DEFAULT_BUILD_TIME }
         val useSusfs = try {
             getSuSFSStatus().equals("true", ignoreCase = true)
         } catch (_: Exception) {
@@ -156,11 +158,11 @@ object SuSFSRepository {
         }
         val success = if (useSusfs) {
             val susfsResult = SuSFSCommands.executeSusfsCommandWithOutput(
-                "set-uname ${SuSFSConfig.shellQuote(unameValue)} ${SuSFSConfig.shellQuote(buildTimeValue)}"
+                "set-uname ${SuSFSConfig.shellQuote(effectiveUname)} ${SuSFSConfig.shellQuote(effectiveBuildTime)}"
             )
-            susfsResult.isSuccess || spoofKernelUname(unameValue, buildTimeValue)
+            susfsResult.isSuccess || spoofKernelUname(effectiveUname, effectiveBuildTime)
         } else {
-            spoofKernelUname(unameValue, buildTimeValue)
+            spoofKernelUname(effectiveUname, effectiveBuildTime)
         }
         if (!success) {
             withContext(Dispatchers.Main) {
@@ -168,15 +170,15 @@ object SuSFSRepository {
             }
         }
         if (success) {
-            saveUnameValue(unameValue)
-            saveBuildTimeValue(buildTimeValue)
+            saveUnameValue(effectiveUname)
+            saveBuildTimeValue(effectiveBuildTime)
             if (isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
         }
         return success
     }
 
     @SuppressLint("SdCardPath")
-    suspend fun setCmdlineOrBootconfigFile(context: Context, sourceUri: String): Boolean {
+    suspend fun setCmdlineOrBootconfigFileWithBytes(context: Context, sourceUri: String): ByteArray? {
         val shell = Shell.getShell()
         val targetPath = SuSFSConfig.CMDLINE_OR_BOOTCONFIG_FILE
         val targetDir = targetPath.substringBeforeLast('/')
@@ -186,11 +188,11 @@ object SuSFSRepository {
         // visible to the kernel-side SuFile reader.
         val bytes: ByteArray = try {
             context.contentResolver.openInputStream(sourceUri.toUri()).use { input ->
-                input?.readBytes() ?: return false
+                input?.readBytes() ?: return null
             }
         } catch (e: Exception) {
             Log.e("SuSFSRepository", "Failed to read cmdline source uri", e)
-            return false
+            return null
         }
 
         // Make sure /data/adb/ksu exists and the perms are sane.
@@ -208,12 +210,12 @@ object SuSFSRepository {
             .isSuccess
         if (!writeOk) {
             Log.e("SuSFSRepository", "Failed to write cmdline file to '$targetPath'")
-            return false
+            return null
         }
 
         // Hand the file off to the kernel.
         val result = SuSFSCommands.executeSusfsCommandDirect(
-            "set-cmdline-or-bootconfig '${SuSFSConfig.shellQuote(targetPath)}'"
+            "set-cmdline-or-bootconfig ${SuSFSConfig.shellQuote(targetPath)}"
         )
         if (!result.isSuccess) {
             withContext(Dispatchers.Main) {
@@ -223,12 +225,16 @@ object SuSFSRepository {
                     Toast.LENGTH_SHORT
                 ).show()
             }
-            return false
+            return null
         }
 
         // Persist the chosen path so AutoStart can re-apply it at boot.
         check(SuSFSConfig.set(SuSFSConfig.KEY_CMDLINE_OR_BOOTCONFIG_PATH, targetPath)) { SAVE_FAILURE }
         if (isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
-        return true
+        return bytes
     }
+
+    @SuppressLint("SdCardPath")
+    suspend fun setCmdlineOrBootconfigFile(context: Context, sourceUri: String): Boolean =
+        setCmdlineOrBootconfigFileWithBytes(context, sourceUri) != null
 }

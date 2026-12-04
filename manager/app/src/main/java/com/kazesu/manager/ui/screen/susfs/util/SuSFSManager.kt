@@ -47,6 +47,9 @@ object SuSFSManager {
     suspend fun setCmdlineOrBootconfigFile(context: Context, sourceUri: String): Boolean =
         SuSFSRepository.setCmdlineOrBootconfigFile(context, sourceUri)
 
+    suspend fun setCmdlineOrBootconfigFileWithBytes(context: Context, sourceUri: String): ByteArray? =
+        SuSFSRepository.setCmdlineOrBootconfigFileWithBytes(context, sourceUri)
+
     suspend fun getCmdlineOrBootconfigPath(): String =
         SuSFSRepository.getCmdlineOrBootconfigPath()
 

@@ -7,6 +7,7 @@ use super::consts::{
     NEW_UTS_LEN, SUSFS_APP_STR_BUF_SIZE, SUSFS_ENABLED_FEATURES_SIZE,
     SUSFS_FAKE_CMDLINE_OR_BOOTCONFIG_SIZE, SUSFS_MAX_PATHNAME, SUSFS_MAX_VARIANT_BUFSIZE,
     SUSFS_MAX_VERSION_BUFSIZE, SUSFS_PRIORITY_UID_FILTER_APP_STR_SIZE,
+    SUSFS_RUNTIME_FILTER_PREVIEW_SIZE,
 };
 
 #[repr(C)]
@@ -109,4 +110,62 @@ pub struct SusfsPriorityUidFilter {
 pub struct SusfsCmdlineOrBootconfig {
     pub fake_cmdline_or_bootconfig: [u8; SUSFS_FAKE_CMDLINE_OR_BOOTCONFIG_SIZE],
     pub err: i32,
+}
+
+#[repr(C)]
+pub struct SusfsRuntimeState {
+    pub abi_version: u32,
+    pub capabilities: u32,
+    pub flags: u32,
+    pub cmdline_len: u32,
+    pub cmdline_hash: u32,
+    pub sus_path_loop_count: u32,
+    pub sus_kstat_count: u32,
+    pub open_redirect_count: u32,
+    pub priority_uid_count: u32,
+    pub priority_strings_hash: u32,
+    pub sus_path_uid_count: u32,
+    pub sus_path_strings_hash: u32,
+    pub uname_release: [u8; NEW_UTS_LEN + 1],
+    pub uname_version: [u8; NEW_UTS_LEN + 1],
+    pub reserved: [u8; 2],
+    pub priority_app_strings: [u8; SUSFS_RUNTIME_FILTER_PREVIEW_SIZE],
+    pub sus_path_app_strings: [u8; SUSFS_RUNTIME_FILTER_PREVIEW_SIZE],
+    pub err: i32,
+}
+
+#[repr(C)]
+pub struct SusfsCheckPathState {
+    pub target_pathname: [u8; SUSFS_MAX_PATHNAME],
+    pub kind: u32,
+    pub active: u32,
+    pub err: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    #[test]
+    fn runtime_state_abi_layout_matches_kernel() {
+        assert_eq!(size_of::<SusfsRuntimeState>(), 8376);
+        assert_eq!(offset_of!(SusfsRuntimeState, abi_version), 0);
+        assert_eq!(offset_of!(SusfsRuntimeState, capabilities), 4);
+        assert_eq!(offset_of!(SusfsRuntimeState, flags), 8);
+        assert_eq!(offset_of!(SusfsRuntimeState, uname_release), 48);
+        assert_eq!(offset_of!(SusfsRuntimeState, uname_version), 113);
+        assert_eq!(offset_of!(SusfsRuntimeState, priority_app_strings), 180);
+        assert_eq!(offset_of!(SusfsRuntimeState, sus_path_app_strings), 4276);
+        assert_eq!(offset_of!(SusfsRuntimeState, err), 8372);
+    }
+
+    #[test]
+    fn check_path_state_abi_layout_matches_kernel() {
+        assert_eq!(size_of::<SusfsCheckPathState>(), 268);
+        assert_eq!(offset_of!(SusfsCheckPathState, target_pathname), 0);
+        assert_eq!(offset_of!(SusfsCheckPathState, kind), 256);
+        assert_eq!(offset_of!(SusfsCheckPathState, active), 260);
+        assert_eq!(offset_of!(SusfsCheckPathState, err), 264);
+    }
 }

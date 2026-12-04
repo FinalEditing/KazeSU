@@ -20,6 +20,8 @@ import com.kazesu.manager.ui.util.getSuSFSImplementation
 import com.kazesu.manager.ui.screen.susfs.repository.SuSFSRepositoryInterface
 import com.kazesu.manager.ui.screen.susfs.repository.SuSFSRepositoryImpl
 import com.kazesu.manager.ui.screen.susfs.util.SuSFSManager
+import com.kazesu.manager.ui.screen.susfs.util.SuSFSRuntimeState
+import com.kazesu.manager.ui.screen.susfs.util.SuSFSRuntimeVerifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,7 +123,23 @@ class SuSFSViewModel(
                 "builtin", "built-in" -> "Built-in"
                 else -> null
             }
-            _uiState.update { it.copy(runtimeInfo = SuSFSRuntimeInfo(version, variant, implementation)) }
+            val runtimeVerificationSupported = try {
+                SuSFSCommands.getRuntimeState() != null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            _uiState.update {
+                it.copy(
+                    runtimeInfo = SuSFSRuntimeInfo(
+                        version = version,
+                        variant = variant,
+                        implementation = implementation,
+                        runtimeVerificationSupported = runtimeVerificationSupported,
+                    )
+                )
+            }
         }
     }
 
@@ -211,6 +229,16 @@ class SuSFSViewModel(
                 }.distinctBy { it.packageName }.sortedBy { it.appName.lowercase() }
         }
 
+    private suspend fun verifyAutoStartRefresh(context: Context): ConfigResult {
+        val updated = SuSFSManager.configureAutoStart(context, true)
+        val status = if (updated) {
+            SuSFSRuntimeVerifier.verifyAutoStartModule(true, SuSFSCommands.isMagiskModuleInstalled())
+        } else {
+            ConfigRuntimeStatus.FAILED
+        }
+        return ConfigResult(context.getString(R.string.susfs_autostart_title), updated, status)
+    }
+
     fun applyPriorityUidFilter(context: Context, packages: Set<String>) = performOperation {
         _uiState.update { it.copy(priorityUidFilterResults = emptyList()) }
         val name = context.getString(R.string.susfs_priority_uid_filter)
@@ -225,15 +253,16 @@ class SuSFSViewModel(
                 com.kazesu.manager.ui.screen.susfs.util.SuSFSConfig.KEY_PRIORITY_UID_FILTER, value)) {
                 "Filter applied, but failed to save the configuration"
             }
+            val runtimeStatus = SuSFSRuntimeVerifier.verifyPriorityUidFilter(
+                SuSFSCommands.getRuntimeState(),
+                packages,
+            )
             _uiState.update { it.copy(priorityUidFilterResults = listOf(
-                ConfigResult(name, true, ConfigRuntimeStatus.UNVERIFIED)
+                ConfigResult(name, true, runtimeStatus)
             )) }
             if (SuSFSManager.isAutoStartEnabled()) {
-                val updated = SuSFSManager.configureAutoStart(context, true)
-                _uiState.update { it.copy(priorityUidFilterResults = it.priorityUidFilterResults + ConfigResult(
-                    context.getString(R.string.susfs_autostart_title), updated,
-                    if (updated) ConfigRuntimeStatus.UNVERIFIED else ConfigRuntimeStatus.FAILED,
-                )) }
+                val autoStartResult = verifyAutoStartRefresh(context)
+                _uiState.update { it.copy(priorityUidFilterResults = it.priorityUidFilterResults + autoStartResult) }
             }
             refreshConfig()
             _uiState.update { it.copy(showPriorityAppsDialog = false) }
@@ -257,15 +286,16 @@ class SuSFSViewModel(
                 context.getString(R.string.config_command_rejected)
             } }
             SuSFSManager.saveSusPathUidFilter(packages)
+            val runtimeStatus = SuSFSRuntimeVerifier.verifySusPathUidFilter(
+                SuSFSCommands.getRuntimeState(),
+                packages,
+            )
             _uiState.update { it.copy(susPathUidFilterResults = listOf(
-                ConfigResult(name, true, ConfigRuntimeStatus.UNVERIFIED)
+                ConfigResult(name, true, runtimeStatus)
             )) }
             if (SuSFSManager.isAutoStartEnabled()) {
-                val updated = SuSFSManager.configureAutoStart(context, true)
-                _uiState.update { it.copy(susPathUidFilterResults = it.susPathUidFilterResults + ConfigResult(
-                    context.getString(R.string.susfs_autostart_title), updated,
-                    if (updated) ConfigRuntimeStatus.UNVERIFIED else ConfigRuntimeStatus.FAILED,
-                )) }
+                val autoStartResult = verifyAutoStartRefresh(context)
+                _uiState.update { it.copy(susPathUidFilterResults = it.susPathUidFilterResults + autoStartResult) }
             }
             refreshConfig()
             _uiState.update { it.copy(showSusPathUidFilterDialog = false) }
@@ -400,23 +430,35 @@ class SuSFSViewModel(
         _uiState.update { it.copy(showResetKstatDialog = show) }
     }
 
-    private suspend fun report(
+    private fun appendResult(result: ConfigResult) {
+        _uiState.update { it.copy(operationResults = it.operationResults + result) }
+    }
+
+    private suspend fun reportVerified(
         context: Context,
         name: String,
-        status: ConfigRuntimeStatus = ConfigRuntimeStatus.UNVERIFIED,
         operation: suspend () -> Boolean,
+        verify: suspend () -> ConfigRuntimeStatus,
     ) {
         val result = try {
-            if (operation()) ConfigResult(name, true, status)
-            else ConfigResult(name, null, ConfigRuntimeStatus.FAILED,
-                context.getString(R.string.config_command_rejected))
+            if (operation()) ConfigResult(name, true, verify())
+            else ConfigResult(
+                name,
+                null,
+                ConfigRuntimeStatus.FAILED,
+                context.getString(R.string.config_command_rejected),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ConfigResult(name, null, ConfigRuntimeStatus.FAILED,
-                e.localizedMessage ?: context.getString(R.string.config_command_rejected))
+            ConfigResult(
+                name,
+                null,
+                ConfigRuntimeStatus.FAILED,
+                e.localizedMessage ?: context.getString(R.string.config_command_rejected),
+            )
         }
-        _uiState.update { it.copy(operationResults = it.operationResults + result) }
+        appendResult(result)
     }
 
     private fun beginResults() {
@@ -426,16 +468,53 @@ class SuSFSViewModel(
     fun applyBasicSettings(context: Context) = performOperation {
         beginResults()
         val current = _uiState.value
-        report(context, context.getString(R.string.susfs_tab_basic_settings)) {
-            SuSFSManager.setUname(context, current.unameValue.trim(), current.buildTimeValue.trim())
-        }
-        report(context, "post-fs-data") {
+        val uname = current.unameValue.trim()
+        val buildTime = current.buildTimeValue.trim()
+        reportVerified(
+            context = context,
+            name = context.getString(R.string.susfs_tab_basic_settings),
+            operation = { SuSFSManager.setUname(context, uname, buildTime) },
+            verify = { SuSFSRuntimeVerifier.verifyUname(SuSFSCommands.getRuntimeState(), uname, buildTime) },
+        )
+        val autoStart = SuSFSManager.isAutoStartEnabled()
+        val postFsSaved = try {
             SuSFSManager.saveExecuteInPostFsData(current.executeInPostFsData)
             true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appendResult(
+                ConfigResult(
+                    "post-fs-data",
+                    false,
+                    ConfigRuntimeStatus.FAILED,
+                    e.localizedMessage ?: context.getString(R.string.config_command_rejected),
+                )
+            )
+            false
         }
-        if (SuSFSManager.isAutoStartEnabled()) {
-            report(context, context.getString(R.string.susfs_autostart_title)) {
-                SuSFSManager.configureAutoStart(context, true)
+        if (postFsSaved) {
+            if (autoStart) {
+                val autoStartResult = verifyAutoStartRefresh(context)
+                val scheduled = autoStartResult.runtime == ConfigRuntimeStatus.APPLIED
+                appendResult(
+                    ConfigResult(
+                        "post-fs-data",
+                        true,
+                        if (scheduled) ConfigRuntimeStatus.REBOOT_REQUIRED else ConfigRuntimeStatus.FAILED,
+                        if (scheduled) null else context.getString(R.string.config_command_rejected),
+                    )
+                )
+                appendResult(autoStartResult)
+            } else {
+                appendResult(
+                    ConfigResult(
+                        "post-fs-data",
+                        true,
+                        ConfigRuntimeStatus.REBOOT_REQUIRED,
+                        context.getString(R.string.config_autostart_required),
+                    )
+                )
             }
         }
         refreshConfig()
@@ -446,21 +525,222 @@ class SuSFSViewModel(
         beginResults()
         packages.forEach { packageName ->
             val paths = SuSFSPathManager.getAppPaths(context, packageName)
-            if (paths.isEmpty()) report(context, packageName) { false }
-            else paths.forEach { path ->
-                report(context, path) {
-                    val result = SuSFSPathManager.addSusPathWithResult(path)
-                    check(result.isSuccess) {
-                        result.errorOutput.ifBlank { result.output }.ifBlank {
-                            context.getString(R.string.config_command_rejected)
-                        }
-                    }
-                    true
+            if (paths.isEmpty()) {
+                appendResult(
+                    ConfigResult(
+                        packageName,
+                        null,
+                        ConfigRuntimeStatus.FAILED,
+                        context.getString(R.string.config_command_rejected),
+                    )
+                )
+            } else {
+                paths.forEach { path ->
+                    reportVerified(
+                        context = context,
+                        name = path,
+                        operation = {
+                            val result = SuSFSPathManager.addSusPathWithResult(path)
+                            check(result.isSuccess) {
+                                result.errorOutput.ifBlank { result.output }.ifBlank {
+                                    context.getString(R.string.config_command_rejected)
+                                }
+                            }
+                            true
+                        },
+                        verify = {
+                            SuSFSRuntimeVerifier.verifyPath(
+                                supported = true,
+                                active = SuSFSCommands.verifyPathState("sus-path", path),
+                            )
+                        },
+                    )
                 }
             }
         }
         refreshConfig()
         closeAddAppPathDialog()
+    }
+
+    fun saveSusPath(context: Context, oldPath: String?, newPath: String) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = newPath,
+            operation = {
+                if (oldPath != null) SuSFSManager.editSusPath(context, oldPath, newPath)
+                else SuSFSManager.addSusPath(context, newPath)
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-path", newPath),
+                )
+            },
+        )
+        refreshConfig()
+        closeAddPathDialog()
+    }
+
+    fun saveSusLoopPath(context: Context, oldPath: String?, newPath: String) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = newPath,
+            operation = {
+                if (oldPath != null) SuSFSManager.editSusLoopPath(context, oldPath, newPath)
+                else SuSFSManager.addSusLoopPath(context, newPath)
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-path-loop", newPath),
+                )
+            },
+        )
+        refreshConfig()
+        closeAddLoopPathDialog()
+    }
+
+    fun saveSusMap(context: Context, oldMap: String?, newMap: String) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = newMap,
+            operation = {
+                if (oldMap != null) SuSFSManager.editSusMap(context, oldMap, newMap)
+                else SuSFSManager.addSusMap(context, newMap)
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-map", newMap),
+                )
+            },
+        )
+        refreshConfig()
+        closeAddSusMapDialog()
+    }
+
+    fun saveKstatStatically(
+        context: Context,
+        oldConfig: String?,
+        path: String,
+        ino: String,
+        dev: String,
+        nlink: String,
+        size: String,
+        atime: String,
+        atimeNsec: String,
+        mtime: String,
+        mtimeNsec: String,
+        ctime: String,
+        ctimeNsec: String,
+        blocks: String,
+        blksize: String,
+    ) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = path,
+            operation = {
+                if (oldConfig != null) {
+                    SuSFSManager.editKstatConfig(
+                        context, oldConfig, path, ino, dev, nlink, size,
+                        atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize
+                    )
+                } else {
+                    SuSFSManager.addKstatStatically(
+                        context, path, ino, dev, nlink, size,
+                        atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize
+                    )
+                }
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-kstat", path),
+                )
+            },
+        )
+        refreshConfig()
+        closeAddKstatStaticallyDialog()
+    }
+
+    fun saveKstatPath(context: Context, oldPath: String?, newPath: String) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = newPath,
+            operation = {
+                if (oldPath != null) SuSFSManager.editAddKstat(context, oldPath, newPath)
+                else SuSFSManager.addKstat(context, newPath)
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-kstat", newPath),
+                )
+            },
+        )
+        refreshConfig()
+        closeAddKstatDialog()
+    }
+
+    fun updateKstatPath(context: Context, path: String, fullClone: Boolean) = performOperation {
+        beginResults()
+        reportVerified(
+            context = context,
+            name = path,
+            operation = {
+                if (fullClone) SuSFSManager.updateKstatFullClone(context, path)
+                else SuSFSManager.updateKstat(context, path)
+            },
+            verify = {
+                SuSFSRuntimeVerifier.verifyPath(
+                    supported = true,
+                    active = SuSFSCommands.verifyPathState("sus-kstat", path),
+                )
+            },
+        )
+    }
+
+    fun runRebootRequiredUpdate(
+        context: Context,
+        name: String,
+        action: suspend () -> Boolean,
+        onComplete: () -> Unit = {},
+    ) = performOperation {
+        beginResults()
+        val ok = try {
+            action()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appendResult(
+                ConfigResult(
+                    name,
+                    false,
+                    ConfigRuntimeStatus.FAILED,
+                    e.localizedMessage ?: context.getString(R.string.config_command_rejected),
+                )
+            )
+            false
+        }
+        if (ok) {
+            appendResult(ConfigResult(name, true, ConfigRuntimeStatus.REBOOT_REQUIRED))
+            refreshConfig()
+            onComplete()
+        } else if (_uiState.value.operationResults.isEmpty()) {
+            appendResult(
+                ConfigResult(
+                    name,
+                    false,
+                    ConfigRuntimeStatus.FAILED,
+                    context.getString(R.string.config_command_rejected),
+                )
+            )
+        }
     }
 
     fun performOperation(operation: suspend () -> Unit) {
@@ -486,15 +766,40 @@ class SuSFSViewModel(
     }
 
     fun resetAll(context: Context) = performOperation {
-        check(SuSFSManager.resetToDefault(context))
+        beginResults()
+        reportVerified(
+            context = context,
+            name = context.getString(R.string.susfs_reset_confirm_title),
+            operation = { SuSFSManager.resetToDefault(context) },
+            verify = {
+                SuSFSRuntimeVerifier.verifyUname(
+                    SuSFSCommands.getRuntimeState(),
+                    com.kazesu.manager.ui.screen.susfs.util.SuSFSConfig.DEFAULT_UNAME,
+                    com.kazesu.manager.ui.screen.susfs.util.SuSFSConfig.DEFAULT_BUILD_TIME,
+                )
+            },
+        )
         _uiState.update { it.copy(showConfirmReset = false) }
         refreshConfig()
     }
 
     fun configureAutoStart(context: Context, enabled: Boolean) = performOperation {
         if (enabled && !_uiState.value.canEnableAutoStart) return@performOperation
-        check(SuSFSManager.configureAutoStart(context, enabled))
-        _uiState.update { it.copy(autoStartEnabled = enabled) }
+        beginResults()
+        reportVerified(
+            context = context,
+            name = context.getString(R.string.susfs_autostart_title),
+            operation = { SuSFSManager.configureAutoStart(context, enabled) },
+            verify = {
+                SuSFSRuntimeVerifier.verifyAutoStartModule(
+                    expectedInstalled = enabled,
+                    actualInstalled = SuSFSCommands.isMagiskModuleInstalled(),
+                )
+            },
+        )
+        if (_uiState.value.operationResults.lastOrNull()?.saved == true) {
+            _uiState.update { it.copy(autoStartEnabled = enabled) }
+        }
     }
 
     private fun setRuntimeToggle(
@@ -503,34 +808,44 @@ class SuSFSViewModel(
         command: String,
         enabled: Boolean,
         save: suspend (Boolean) -> Unit,
+        verify: (SuSFSRuntimeState?) -> ConfigRuntimeStatus,
     ) = performOperation {
         beginResults()
+        val label = context.getString(title)
         val result = SuSFSCommands.executeSusfsCommandWithOutput("$command ${if (enabled) 1 else 0}")
         if (!result.isSuccess) {
             _uiState.update { it.copy(operationResults = listOf(ConfigResult(
-                context.getString(title), null, ConfigRuntimeStatus.FAILED,
+                label, null, ConfigRuntimeStatus.FAILED,
                 result.errorOutput.ifBlank { result.output }.ifBlank {
                     context.getString(R.string.config_command_rejected)
                 }
             ))) }
             return@performOperation
         }
-        report(context, context.getString(title)) {
-            save(enabled)
-            true
-        }
+        reportVerified(
+            context = context,
+            name = label,
+            operation = {
+                save(enabled)
+                true
+            },
+            verify = { verify(SuSFSCommands.getRuntimeState()) },
+        )
         if (SuSFSManager.isAutoStartEnabled()) {
-            report(context, context.getString(R.string.susfs_autostart_title)) {
-                SuSFSManager.configureAutoStart(context, true)
-            }
+            appendResult(verifyAutoStartRefresh(context))
         }
         refreshConfig()
     }
 
     fun setEnableLog(context: Context, enabled: Boolean) = setRuntimeToggle(
-        context, R.string.susfs_enable_log_label, "enable-log", enabled,
-        SuSFSRepository::saveEnableLogState
-    )
+        context,
+        R.string.susfs_enable_log_label,
+        "enable-log",
+        enabled,
+        SuSFSRepository::saveEnableLogState,
+    ) { rt ->
+        SuSFSRuntimeVerifier.verifyToggle(rt, rt?.capabilities?.enableLog, enabled, rt?.enableLog)
+    }
 
     private fun saveBootToggle(
         context: Context,
@@ -539,21 +854,47 @@ class SuSFSViewModel(
         save: suspend (Boolean) -> Unit,
     ) = performOperation {
         beginResults()
+        val label = context.getString(title)
         val autoStart = SuSFSManager.isAutoStartEnabled()
-        report(context, context.getString(title)) {
+        val saved = try {
             save(enabled)
             true
-        }
-        val saved = _uiState.value.operationResults.lastOrNull()?.saved == true
-        val scheduled = saved && autoStart && SuSFSManager.configureAutoStart(context, true)
-        _uiState.update { state -> state.copy(operationResults = state.operationResults.map { result ->
-            if (!saved) result else result.copy(
-                runtime = if (scheduled) ConfigRuntimeStatus.REBOOT_REQUIRED
-                    else if (autoStart) ConfigRuntimeStatus.FAILED else ConfigRuntimeStatus.UNVERIFIED,
-                reason = if (!autoStart) context.getString(R.string.config_autostart_required)
-                    else if (!scheduled) context.getString(R.string.config_command_rejected) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appendResult(
+                ConfigResult(
+                    label,
+                    false,
+                    ConfigRuntimeStatus.FAILED,
+                    e.localizedMessage ?: context.getString(R.string.config_command_rejected),
+                )
             )
-        }) }
+            false
+        }
+        if (saved) {
+            if (autoStart) {
+                val autoStartResult = verifyAutoStartRefresh(context)
+                val scheduled = autoStartResult.runtime == ConfigRuntimeStatus.APPLIED
+                appendResult(
+                    ConfigResult(
+                        label,
+                        true,
+                        if (scheduled) ConfigRuntimeStatus.REBOOT_REQUIRED else ConfigRuntimeStatus.FAILED,
+                        if (scheduled) null else context.getString(R.string.config_command_rejected),
+                    )
+                )
+            } else {
+                appendResult(
+                    ConfigResult(
+                        label,
+                        true,
+                        ConfigRuntimeStatus.REBOOT_REQUIRED,
+                        context.getString(R.string.config_autostart_required),
+                    )
+                )
+            }
+        }
         refreshConfig()
     }
 
@@ -566,14 +907,34 @@ class SuSFSViewModel(
     )
 
     fun setEnableAvcLogSpoofing(context: Context, enabled: Boolean) = setRuntimeToggle(
-        context, R.string.avc_log_spoofing, "enable-avc-log-spoofing", enabled,
-        SuSFSRepository::saveEnableAvcLogSpoofing
-    )
+        context,
+        R.string.avc_log_spoofing,
+        "enable-avc-log-spoofing",
+        enabled,
+        SuSFSRepository::saveEnableAvcLogSpoofing,
+    ) { rt ->
+        SuSFSRuntimeVerifier.verifyToggle(
+            rt,
+            rt?.capabilities?.avcLogSpoofing,
+            enabled,
+            rt?.avcLogSpoofing,
+        )
+    }
 
     fun setHideSusMountsForAllProcs(context: Context, hideForAll: Boolean) = setRuntimeToggle(
-        context, R.string.susfs_hide_mounts_for_all_procs_label,
-        "hide-sus-mnts-for-non-su-procs", hideForAll, SuSFSRepository::saveHideSusMountsForAllProcs
-    )
+        context,
+        R.string.susfs_hide_mounts_for_all_procs_label,
+        "hide-sus-mnts-for-non-su-procs",
+        hideForAll,
+        SuSFSRepository::saveHideSusMountsForAllProcs,
+    ) { rt ->
+        SuSFSRuntimeVerifier.verifyToggle(
+            rt,
+            rt?.capabilities?.hideSusMnts,
+            hideForAll,
+            rt?.hideSusMntsForNonSuProcs,
+        )
+    }
 
     fun reloadConfig() {
         viewModelScope.launch {
@@ -616,8 +977,24 @@ class SuSFSViewModel(
 
 
     fun applyCmdlineOrBootconfig(context: Context, sourceUri: String) = performOperation {
-        check(SuSFSManager.setCmdlineOrBootconfigFile(context, sourceUri))
+        beginResults()
+        val label = context.getString(R.string.susfs_cmdline_or_bootconfig_title)
+        val bytes = SuSFSManager.setCmdlineOrBootconfigFileWithBytes(context, sourceUri)
+        if (bytes == null) {
+            appendResult(
+                ConfigResult(
+                    label,
+                    false,
+                    ConfigRuntimeStatus.FAILED,
+                    context.getString(R.string.config_command_rejected),
+                )
+            )
+            return@performOperation
+        }
+        val status = SuSFSRuntimeVerifier.verifyCmdline(SuSFSCommands.getRuntimeState(), bytes)
+        appendResult(ConfigResult(label, true, status))
         val path = SuSFSManager.getCmdlineOrBootconfigPath()
         _uiState.update { it.copy(cmdlineOrBootconfigPath = path, cmdlineOrBootconfigError = null) }
+        refreshConfig()
     }
 }

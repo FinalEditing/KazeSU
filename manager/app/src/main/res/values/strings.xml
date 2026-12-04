@@ -674,6 +674,9 @@
     <string name="susfs_runtime_version">Version</string>
     <string name="susfs_runtime_variant">Kernel variant</string>
     <string name="susfs_runtime_implementation">Implementation</string>
+    <string name="susfs_runtime_verification">Runtime verification</string>
+    <string name="susfs_runtime_verification_active">Verified (live kernel probe)</string>
+    <string name="susfs_runtime_verification_unavailable">Unavailable (older kernel)</string>
     <string name="susfs_uname_label">Kernel Release</string>
     <string name="susfs_build_time_label">Kernel Version</string>
     <string name="susfs_apply">Apply</string>
@@ -1474,6 +1477,7 @@
     <string name="config_command_rejected">Command rejected; check kernel support and root access</string>
     <string name="config_autostart_required">Auto-start is disabled; this configuration will not run on reboot</string>
     <string name="config_status_explanation">Switches show saved configuration, not runtime state. Runtime results below are from this session; reload does not verify kernel state.</string>
+    <string name="config_status_explanation_verified">Live kernel verification is active. Changes are confirmed directly against kernel SuSFS state after saving.</string>
     <string name="config_exit_code">Command exit code: %1$d</string>
     <string name="temporary_root_active">Temporary Root is enabled</string>
     <string name="temporary_root_title">Temporary Root</string>

@@ -26,10 +26,16 @@ internal fun RuntimeInfoContent(info: SuSFSRuntimeInfo?) {
         "non-gki", "nongki", "nogki" -> "Non-GKI"
         else -> info?.variant?.takeUnless { it.equals("unsupport", true) } ?: unknown
     }
+    val verificationStatus = when {
+        info == null -> unknown
+        info.runtimeVerificationSupported -> stringResource(R.string.susfs_runtime_verification_active)
+        else -> stringResource(R.string.susfs_runtime_verification_unavailable)
+    }
     val rows = listOf(
         stringResource(R.string.susfs_runtime_version) to (info?.version ?: unknown),
         stringResource(R.string.susfs_runtime_variant) to variant,
         stringResource(R.string.susfs_runtime_implementation) to (info?.implementation ?: unknown),
+        stringResource(R.string.susfs_runtime_verification) to verificationStatus,
     )
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

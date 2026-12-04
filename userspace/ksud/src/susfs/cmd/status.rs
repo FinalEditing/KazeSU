@@ -8,7 +8,7 @@ use crate::susfs::abi::consts::{
     ERR_CMD_NOT_SUPPORTED, SUSFS_ENABLED_FEATURES_SIZE, SUSFS_MAX_VARIANT_BUFSIZE,
     SUSFS_MAX_VERSION_BUFSIZE,
 };
-use crate::susfs::abi::{SusfsFeatures, SusfsVariant, SusfsVersion, send};
+use crate::susfs::abi::{SusfsFeatures, SusfsVariant, SusfsVersion, send_allow_unsupported};
 use crate::susfs::util::cstr_buf_to_string;
 
 /// Return the SuSFS version reported by the kernel, or the literal string
@@ -18,7 +18,7 @@ pub fn get_susfs_version() -> String {
         susfs_version: [0; SUSFS_MAX_VERSION_BUFSIZE],
         err: ERR_CMD_NOT_SUPPORTED,
     };
-    let _ = send(CMD_SUSFS_SHOW_VERSION, &mut cmd, "show_version");
+    let _ = send_allow_unsupported(CMD_SUSFS_SHOW_VERSION, &mut cmd, "show_version");
 
     let ver = cstr_buf_to_string(&cmd.susfs_version);
     if ver.starts_with('v') {
@@ -39,7 +39,7 @@ pub fn get_susfs_features() -> String {
         enabled_features: [0; SUSFS_ENABLED_FEATURES_SIZE],
         err: ERR_CMD_NOT_SUPPORTED,
     };
-    let _ = send(
+    let _ = send_allow_unsupported(
         CMD_SUSFS_SHOW_ENABLED_FEATURES,
         &mut cmd,
         "show_enabled_features",
@@ -53,7 +53,7 @@ pub fn get_susfs_variant() -> String {
         susfs_variant: [0; SUSFS_MAX_VARIANT_BUFSIZE],
         err: ERR_CMD_NOT_SUPPORTED,
     };
-    let _ = send(CMD_SUSFS_SHOW_VARIANT, &mut cmd, "show_variant");
+    let _ = send_allow_unsupported(CMD_SUSFS_SHOW_VARIANT, &mut cmd, "show_variant");
     cstr_buf_to_string(&cmd.susfs_variant)
 }
 

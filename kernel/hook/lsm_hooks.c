@@ -26,6 +26,9 @@
 #include <linux/task_work.h>
 #include <linux/dcache.h>
 #include <linux/fs.h>
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 
 #include "manager/throne_tracker.h"
 #include "compat/kernel_compat.h"
@@ -71,6 +74,12 @@ static void ksu_track_throne_tw_func(struct callback_head *cb)
     if (current->flags & PF_EXITING)
         return;
     track_throne(false);
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+    susfs_parse_priority_app_strings();
+#endif
+#if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
+    susfs_parse_sus_path_app_strings();
+#endif
 }
 
 static void ksu_defer_track_throne(void)

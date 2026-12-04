@@ -48,6 +48,37 @@ pub const CMD_SUSFS_SHOW_VARIANT: u32 = 0x0005_55E3;
 pub const CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: u32 = 0x0006_0010;
 pub const CMD_SUSFS_ADD_SUS_MAP: u32 = 0x0006_0020;
 pub const CMD_SUSFS_SET_PRIORITY_UID_FILTER: u32 = 0x0006_0030;
+pub const CMD_SUSFS_GET_RUNTIME_STATE: u32 = 0x0006_0040;
+pub const CMD_SUSFS_CHECK_PATH_STATE: u32 = 0x0006_0041;
+
+pub const SUSFS_RUNTIME_STATE_ABI_VERSION: u32 = 1;
+pub const SUSFS_RUNTIME_FILTER_PREVIEW_SIZE: usize = 4096;
+
+pub const SUSFS_RT_CAP_ENABLE_LOG: u32 = 1 << 0;
+pub const SUSFS_RT_CAP_AVC_LOG_SPOOFING: u32 = 1 << 1;
+pub const SUSFS_RT_CAP_HIDE_SUS_MNTS: u32 = 1 << 2;
+pub const SUSFS_RT_CAP_SPOOF_UNAME: u32 = 1 << 3;
+pub const SUSFS_RT_CAP_SPOOF_CMDLINE: u32 = 1 << 4;
+pub const SUSFS_RT_CAP_SUS_PATH: u32 = 1 << 5;
+pub const SUSFS_RT_CAP_SUS_PATH_UID_FILTER: u32 = 1 << 6;
+pub const SUSFS_RT_CAP_PRIORITY_UID_FILTER: u32 = 1 << 7;
+pub const SUSFS_RT_CAP_SUS_KSTAT: u32 = 1 << 8;
+pub const SUSFS_RT_CAP_SUS_MAP: u32 = 1 << 9;
+pub const SUSFS_RT_CAP_OPEN_REDIRECT: u32 = 1 << 10;
+
+pub const SUSFS_RT_FLAG_ENABLE_LOG: u32 = 1 << 0;
+pub const SUSFS_RT_FLAG_AVC_LOG_SPOOFING: u32 = 1 << 1;
+pub const SUSFS_RT_FLAG_HIDE_SUS_MNTS: u32 = 1 << 2;
+pub const SUSFS_RT_FLAG_UNAME_ACTIVE: u32 = 1 << 3;
+pub const SUSFS_RT_FLAG_CMDLINE_ACTIVE: u32 = 1 << 4;
+pub const SUSFS_RT_FLAG_PRIORITY_FILTER_SET: u32 = 1 << 5;
+pub const SUSFS_RT_FLAG_SUS_PATH_FILTER_SET: u32 = 1 << 6;
+
+pub const SUSFS_PATH_CHECK_SUS_PATH: u32 = 1;
+pub const SUSFS_PATH_CHECK_SUS_PATH_LOOP: u32 = 2;
+pub const SUSFS_PATH_CHECK_SUS_MAP: u32 = 3;
+pub const SUSFS_PATH_CHECK_SUS_KSTAT: u32 = 4;
+pub const SUSFS_PATH_CHECK_OPEN_REDIRECT: u32 = 5;
 
 /// Mask of every stat member that is spoofed automatically when the kernel
 /// re-stats the target path.

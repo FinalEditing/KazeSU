@@ -268,4 +268,8 @@
     <string name="hideapps_appprofile_summary_on">عزل الكيرنل الستوك نشط (%1$s)</string>
     <string name="hideapps_appprofile_summary_off">اعزل هذا التطبيق بحيث يرى نواة ستوك خام بدون روت أو مانجر</string>
     <string name="hideapps_appprofile_open">تهيئة متقدمة في Hideapps SU</string>
+    <string name="susfs_runtime_verification">التحقق الحي من النواة</string>
+    <string name="susfs_runtime_verification_active">مُفعَّل (فحص حي من النواة)</string>
+    <string name="susfs_runtime_verification_unavailable">غير متاح (نواة أقدم)</string>
+    <string name="config_status_explanation_verified">التحقق الحي من النواة نشط. يتم تأكيد التغييرات مباشرة مقابل حالة SuSFS الحقيقية في النواة بعد الحفظ.</string>
 </resources>

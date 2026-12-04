@@ -1244,6 +1244,16 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
     case CMD_SUSFS_SHOW_VERSION:
         susfs_show_version(arg);
         return 0;
+#ifdef CMD_SUSFS_GET_RUNTIME_STATE
+    case CMD_SUSFS_GET_RUNTIME_STATE:
+        susfs_get_runtime_state(arg);
+        return 0;
+#endif
+#ifdef CMD_SUSFS_CHECK_PATH_STATE
+    case CMD_SUSFS_CHECK_PATH_STATE:
+        susfs_check_path_state(arg);
+        return 0;
+#endif
     default:
         return 0;
     }

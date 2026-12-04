@@ -1158,6 +1158,19 @@ enum Susfs {
     Implementation,
     /// Get SUSFS enabled Features
     Features,
+    /// Query live kernel SuSFS runtime state
+    RuntimeState {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify whether a path is actively registered in kernel SuSFS state
+    VerifyPath {
+        /// Path check kind: sus-path, sus-path-loop, sus-map, sus-kstat, open-redirect
+        kind: String,
+        /// Target path to verify
+        path: String,
+    },
     /// Spoof kernel uname
     SetUname {
         /// kernel release string
@@ -2159,8 +2172,7 @@ pub fn run() -> Result<()> {
             }
         }
         #[cfg(target_arch = "aarch64")]
-        Commands::Susfs { command } => {
-            let _ = match command {
+        Commands::Susfs { command } => match command {
                 Susfs::Status => {
                     println!("{}", susfs::get_susfs_status());
                     Ok(())
@@ -2179,6 +2191,48 @@ pub fn run() -> Result<()> {
                 }
                 Susfs::Features => {
                     println!("{}", susfs::get_susfs_features());
+                    Ok(())
+                }
+                Susfs::RuntimeState { json } => {
+                    let state = susfs::get_runtime_state()?;
+                    if json {
+                        println!("{}", serde_json::to_string(&state)?);
+                    } else {
+                        println!("abi_version={}", state.abi_version);
+                        println!("enable_log={}", state.enable_log);
+                        println!("avc_log_spoofing={}", state.avc_log_spoofing);
+                        println!(
+                            "hide_sus_mnts_for_non_su_procs={}",
+                            state.hide_sus_mnts_for_non_su_procs
+                        );
+                        println!("uname_active={}", state.uname_active);
+                        println!("uname_release={}", state.uname_release);
+                        println!("uname_version={}", state.uname_version);
+                        println!("cmdline_active={}", state.cmdline_active);
+                        println!("cmdline_len={}", state.cmdline_len);
+                        println!("cmdline_hash={}", state.cmdline_hash);
+                        println!("sus_path_loop_count={}", state.sus_path_loop_count);
+                        println!("sus_kstat_count={}", state.sus_kstat_count);
+                        println!("open_redirect_count={}", state.open_redirect_count);
+                        println!(
+                            "priority_uid_filter_set={}",
+                            state.priority_uid_filter_set
+                        );
+                        println!("priority_uid_count={}", state.priority_uid_count);
+                        println!("priority_strings_hash={}", state.priority_strings_hash);
+                        println!(
+                            "sus_path_uid_filter_set={}",
+                            state.sus_path_uid_filter_set
+                        );
+                        println!("sus_path_uid_count={}", state.sus_path_uid_count);
+                        println!("sus_path_strings_hash={}", state.sus_path_strings_hash);
+                    }
+                    Ok(())
+                }
+                Susfs::VerifyPath { kind, path } => {
+                    let parsed_kind: susfs::PathCheckKind = kind.parse()?;
+                    let active = susfs::check_path_state(parsed_kind, &path)?;
+                    println!("{active}");
                     Ok(())
                 }
                 Susfs::SetUname { release, version } => susfs::set_uname(&release, &version),
@@ -2292,9 +2346,7 @@ pub fn run() -> Result<()> {
                     }
                     Ok(())
                 }
-            };
-            Ok(())
-        }
+            },
     };
 
     if let Err(e) = &result {

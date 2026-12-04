@@ -12,6 +12,7 @@
 pub mod kstat;
 pub mod paths;
 pub mod priority_uid_filter;
+pub mod runtime;
 pub mod spoof;
 pub mod status;
 pub mod sus_path_uid_filter;

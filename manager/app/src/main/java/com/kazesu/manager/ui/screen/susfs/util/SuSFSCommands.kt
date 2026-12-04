@@ -80,6 +80,49 @@ object SuSFSCommands {
         return removeMagiskModule() && createMagiskModule()
     }
 
+    suspend fun isMagiskModuleInstalled(): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val result = runCmdWithResult("${getKsuDaemonPath()} susfs module status")
+            if (!result.isSuccess) return@withContext null
+            when (result.output.trim().lowercase()) {
+                "installed" -> true
+                "not installed" -> false
+                else -> null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to query SuSFS module status", e)
+            null
+        }
+    }
+
+    suspend fun getRuntimeState(): SuSFSRuntimeState? = withContext(Dispatchers.IO) {
+        try {
+            val result = executeSusfsCommandDirect("runtime-state --json")
+            if (!result.isSuccess) return@withContext null
+            SuSFSRuntimeVerifier.parseRuntimeStateJson(result.output)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to query SuSFS runtime state", e)
+            null
+        }
+    }
+
+    suspend fun verifyPathState(kind: String, path: String): Boolean? = withContext(Dispatchers.IO) {
+        try {
+            val result = executeSusfsCommandDirect(
+                "verify-path ${SuSFSConfig.shellQuote(kind)} ${SuSFSConfig.shellQuote(path)}"
+            )
+            if (!result.isSuccess) return@withContext null
+            when (result.output.trim().lowercase()) {
+                "true" -> true
+                "false" -> false
+                else -> null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to verify SuSFS path state ($kind, $path)", e)
+            null
+        }
+    }
+
     private fun runCmdWithResult(cmd: String): CommandResult {
         val result = Shell.getShell().newJob().add(cmd).exec()
         return CommandResult(
@@ -152,7 +195,9 @@ object SuSFSCommands {
             "CONFIG_KSU_SUSFS_ENABLE_LOG" to context.getString(R.string.enable_log_feature_label),
             "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS" to context.getString(R.string.hide_symbols_feature_label),
             "CONFIG_KSU_SUSFS_SUS_KSTAT" to context.getString(R.string.sus_kstat_feature_label),
-            "CONFIG_KSU_SUSFS_SUS_MAP" to context.getString(R.string.sus_map_feature_label)
+            "CONFIG_KSU_SUSFS_SUS_MAP" to context.getString(R.string.sus_map_feature_label),
+            "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER" to context.getString(R.string.susfs_priority_uid_filter),
+            "CONFIG_KSU_SUSFS_SUS_PATH_UID_FILTER" to context.getString(R.string.susfs_sus_path_uid_filter)
         )
         return featureMap.map { (configKey, displayName) ->
             val isEnabled = enabledConfigs.contains(configKey)
@@ -171,7 +216,9 @@ object SuSFSCommands {
             R.string.enable_log_feature_label,
             R.string.hide_symbols_feature_label,
             R.string.sus_kstat_feature_label,
-            R.string.sus_map_feature_label
+            R.string.sus_map_feature_label,
+            R.string.susfs_priority_uid_filter,
+            R.string.susfs_sus_path_uid_filter
         )
         return defaults.map { resId ->
             val displayName = context.getString(resId)

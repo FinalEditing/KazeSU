@@ -53,17 +53,7 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showAddPathDialog,
         onDismiss = { viewModel.closeAddPathDialog() },
         onConfirm = { path ->
-            val oldPath = uiState.editingPath
-            viewModel.performOperation {
-                val success = if (oldPath != null) {
-                    SuSFSManager.editSusPath(context, oldPath, path)
-                } else {
-                    SuSFSManager.addSusPath(context, path)
-                }
-                check(success)
-                viewModel.refreshConfig()
-                viewModel.closeAddPathDialog()
-            }
+            viewModel.saveSusPath(context, uiState.editingPath, path)
         },
         isLoading = uiState.isLoading,
         titleRes = if (uiState.editingPath != null) R.string.susfs_edit_sus_path else R.string.susfs_add_sus_path,
@@ -75,17 +65,7 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showAddLoopPathDialog,
         onDismiss = { viewModel.closeAddLoopPathDialog() },
         onConfirm = { path ->
-            val oldPath = uiState.editingLoopPath
-            viewModel.performOperation {
-                val success = if (oldPath != null) {
-                    SuSFSManager.editSusLoopPath(context, oldPath, path)
-                } else {
-                    SuSFSManager.addSusLoopPath(context, path)
-                }
-                check(success)
-                viewModel.refreshConfig()
-                viewModel.closeAddLoopPathDialog()
-            }
+            viewModel.saveSusLoopPath(context, uiState.editingLoopPath, path)
         },
         isLoading = uiState.isLoading,
         titleRes = if (uiState.editingLoopPath != null) R.string.susfs_edit_sus_loop_path else R.string.susfs_add_sus_loop_path,
@@ -97,17 +77,7 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showAddSusMapDialog,
         onDismiss = { viewModel.closeAddSusMapDialog() },
         onConfirm = { path ->
-            val oldPath = uiState.editingSusMap
-            viewModel.performOperation {
-                val success = if (oldPath != null) {
-                    SuSFSManager.editSusMap(context, oldPath, path)
-                } else {
-                    SuSFSManager.addSusMap(context, path)
-                }
-                check(success)
-                viewModel.refreshConfig()
-                viewModel.closeAddSusMapDialog()
-            }
+            viewModel.saveSusMap(context, uiState.editingSusMap, path)
         },
         isLoading = uiState.isLoading,
         titleRes = if (uiState.editingSusMap != null) R.string.susfs_edit_sus_map else R.string.susfs_add_sus_map,
@@ -132,17 +102,10 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showAddKstatStaticallyDialog,
         onDismiss = { viewModel.closeAddKstatStaticallyDialog() },
         onConfirm = { path, ino, dev, nlink, size, atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize ->
-            val oldConfig = uiState.editingKstatConfig
-            viewModel.performOperation {
-                val success = if (oldConfig != null) {
-                    SuSFSManager.editKstatConfig(context, oldConfig, path, ino, dev, nlink, size, atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize)
-                } else {
-                    SuSFSManager.addKstatStatically(context, path, ino, dev, nlink, size, atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize)
-                }
-                check(success)
-                viewModel.refreshConfig()
-                viewModel.closeAddKstatStaticallyDialog()
-            }
+            viewModel.saveKstatStatically(
+                context, uiState.editingKstatConfig, path, ino, dev, nlink, size,
+                atime, atimeNsec, mtime, mtimeNsec, ctime, ctimeNsec, blocks, blksize
+            )
         },
         isLoading = uiState.isLoading,
         initialConfig = uiState.editingKstatConfig ?: ""
@@ -152,17 +115,7 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showAddKstatDialog,
         onDismiss = { viewModel.closeAddKstatDialog() },
         onConfirm = { path ->
-            val oldPath = uiState.editingKstatPath
-            viewModel.performOperation {
-                val success = if (oldPath != null) {
-                    SuSFSManager.editAddKstat(context, oldPath, path)
-                } else {
-                    SuSFSManager.addKstat(context, path)
-                }
-                check(success)
-                viewModel.refreshConfig()
-                viewModel.closeAddKstatDialog()
-            }
+            viewModel.saveKstatPath(context, uiState.editingKstatPath, path)
         },
         isLoading = uiState.isLoading,
         titleRes = if (uiState.editingKstatPath != null) R.string.edit_kstat_path_title else R.string.add_kstat_path_title,
@@ -183,12 +136,16 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showResetPathsDialog,
         onDismiss = { viewModel.toggleResetPathsDialog(false) },
         onConfirm = {
-            viewModel.performOperation {
-                SuSFSManager.saveSusPaths(emptySet())
-                if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
-                viewModel.refreshConfig()
-                viewModel.toggleResetPathsDialog(false)
-            }
+            viewModel.runRebootRequiredUpdate(
+                context = context,
+                name = context.getString(R.string.susfs_reset_paths_title),
+                action = {
+                    SuSFSManager.saveSusPaths(emptySet())
+                    if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
+                    true
+                },
+                onComplete = { viewModel.toggleResetPathsDialog(false) },
+            )
         },
         titleRes = R.string.susfs_reset_paths_title,
         messageRes = R.string.susfs_reset_paths_message,
@@ -199,12 +156,16 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showResetLoopPathsDialog,
         onDismiss = { viewModel.toggleResetLoopPathsDialog(false) },
         onConfirm = {
-            viewModel.performOperation {
-                SuSFSManager.saveSusLoopPaths(emptySet())
-                if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
-                viewModel.refreshConfig()
-                viewModel.toggleResetLoopPathsDialog(false)
-            }
+            viewModel.runRebootRequiredUpdate(
+                context = context,
+                name = context.getString(R.string.susfs_reset_loop_paths_title),
+                action = {
+                    SuSFSManager.saveSusLoopPaths(emptySet())
+                    if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
+                    true
+                },
+                onComplete = { viewModel.toggleResetLoopPathsDialog(false) },
+            )
         },
         titleRes = R.string.susfs_reset_loop_paths_title,
         messageRes = R.string.susfs_reset_loop_paths_message,
@@ -215,12 +176,16 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showResetSusMapsDialog,
         onDismiss = { viewModel.toggleResetSusMapsDialog(false) },
         onConfirm = {
-            viewModel.performOperation {
-                SuSFSManager.saveSusMaps(emptySet())
-                if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
-                viewModel.refreshConfig()
-                viewModel.toggleResetSusMapsDialog(false)
-            }
+            viewModel.runRebootRequiredUpdate(
+                context = context,
+                name = context.getString(R.string.susfs_reset_sus_maps_title),
+                action = {
+                    SuSFSManager.saveSusMaps(emptySet())
+                    if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
+                    true
+                },
+                onComplete = { viewModel.toggleResetSusMapsDialog(false) },
+            )
         },
         titleRes = R.string.susfs_reset_sus_maps_title,
         messageRes = R.string.susfs_reset_sus_maps_message,
@@ -231,13 +196,17 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
         showDialog = uiState.showResetKstatDialog,
         onDismiss = { viewModel.toggleResetKstatDialog(false) },
         onConfirm = {
-            viewModel.performOperation {
-                SuSFSManager.saveKstatConfigs(emptySet())
-                SuSFSManager.saveAddKstatPaths(emptySet())
-                if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
-                viewModel.refreshConfig()
-                viewModel.toggleResetKstatDialog(false)
-            }
+            viewModel.runRebootRequiredUpdate(
+                context = context,
+                name = context.getString(R.string.reset_kstat_config_title),
+                action = {
+                    SuSFSManager.saveKstatConfigs(emptySet())
+                    SuSFSManager.saveAddKstatPaths(emptySet())
+                    if (SuSFSManager.isAutoStartEnabled()) SuSFSManager.configureAutoStart(context, true)
+                    true
+                },
+                onComplete = { viewModel.toggleResetKstatDialog(false) },
+            )
         },
         titleRes = R.string.reset_kstat_config_title,
         messageRes = R.string.reset_kstat_config_message,
@@ -288,6 +257,7 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
                 onEnableAvcLogSpoofingChange = { viewModel.setEnableAvcLogSpoofing(context, it) },
                 hideSusMountsForAllProcs = uiState.hideSusMountsForAllProcs,
                 onHideSusMountsForAllProcsChange = { viewModel.setHideSusMountsForAllProcs(context, it) },
+                runtimeVerificationSupported = uiState.runtimeInfo?.runtimeVerificationSupported == true,
             )
         }
         SuSFSTab.SUS_PATHS -> {
@@ -300,10 +270,11 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
                     viewModel.loadInstalledApps()
                 },
                 onRemovePath = { path ->
-                    viewModel.performOperation {
-                        check(SuSFSManager.removeSusPath(path))
-                        viewModel.refreshConfig()
-                    }
+                    viewModel.runRebootRequiredUpdate(
+                        context = context,
+                        name = path,
+                        action = { SuSFSManager.removeSusPath(path) },
+                    )
                 },
                 onEditPath = { viewModel.openAddPathDialog(it) },
                 onReset = { viewModel.toggleResetPathsDialog(true) }
@@ -325,10 +296,11 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
                 isLoading = uiState.isLoading,
                 onAddLoopPath = { viewModel.openAddLoopPathDialog() },
                 onRemoveLoopPath = { path ->
-                    viewModel.performOperation {
-                        check(SuSFSManager.removeSusLoopPath(path))
-                        viewModel.refreshConfig()
-                    }
+                    viewModel.runRebootRequiredUpdate(
+                        context = context,
+                        name = path,
+                        action = { SuSFSManager.removeSusLoopPath(path) },
+                    )
                 },
                 onEditLoopPath = { viewModel.openAddLoopPathDialog(it) },
                 onReset = { viewModel.toggleResetLoopPathsDialog(true) }
@@ -340,10 +312,11 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
                 isLoading = uiState.isLoading,
                 onAddSusMap = { viewModel.openAddSusMapDialog() },
                 onRemoveSusMap = { map ->
-                    viewModel.performOperation {
-                        check(SuSFSManager.removeSusMap(map))
-                        viewModel.refreshConfig()
-                    }
+                    viewModel.runRebootRequiredUpdate(
+                        context = context,
+                        name = map,
+                        action = { SuSFSManager.removeSusMap(map) },
+                    )
                 },
                 onEditSusMap = { viewModel.openAddSusMapDialog(it) },
                 onReset = { viewModel.toggleResetSusMapsDialog(true) }
@@ -357,21 +330,23 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
                 onAddKstatStatically = { viewModel.openAddKstatStaticallyDialog() },
                 onAddKstat = { viewModel.openAddKstatDialog() },
                 onRemoveKstatConfig = { config ->
-                    viewModel.performOperation {
-                        check(SuSFSManager.removeKstatConfig(config))
-                        viewModel.refreshConfig()
-                    }
+                    viewModel.runRebootRequiredUpdate(
+                        context = context,
+                        name = config.substringBefore('|'),
+                        action = { SuSFSManager.removeKstatConfig(config) },
+                    )
                 },
                 onEditKstatConfig = { viewModel.openAddKstatStaticallyDialog(it) },
                 onRemoveAddKstat = { path ->
-                    viewModel.performOperation {
-                        check(SuSFSManager.removeAddKstat(path))
-                        viewModel.refreshConfig()
-                    }
+                    viewModel.runRebootRequiredUpdate(
+                        context = context,
+                        name = path,
+                        action = { SuSFSManager.removeAddKstat(path) },
+                    )
                 },
                 onEditAddKstat = { viewModel.openAddKstatDialog(it) },
-                onUpdateKstat = { path -> viewModel.performOperation { check(SuSFSManager.updateKstat(context, path)) } },
-                onUpdateKstatFullClone = { path -> viewModel.performOperation { check(SuSFSManager.updateKstatFullClone(context, path)) } }
+                onUpdateKstat = { path -> viewModel.updateKstatPath(context, path, fullClone = false) },
+                onUpdateKstatFullClone = { path -> viewModel.updateKstatPath(context, path, fullClone = true) }
             )
         }
         SuSFSTab.PRIORITY_UID_FILTER -> {

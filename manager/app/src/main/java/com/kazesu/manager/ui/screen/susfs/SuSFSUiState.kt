@@ -118,4 +118,5 @@ data class SuSFSRuntimeInfo(
     val version: String?,
     val variant: String?,
     val implementation: String?,
+    val runtimeVerificationSupported: Boolean = false,
 )
