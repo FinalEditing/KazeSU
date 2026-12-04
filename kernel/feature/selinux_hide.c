@@ -1612,9 +1612,9 @@ static struct page *ksu_selinux_hide_ensure_fake_status_page(void)
         if (page) {
             status = page_address(page);
             status->version = SELINUX_KERNEL_STATUS_VERSION;
-            status->sequence = 2;
+            status->sequence = 0;
             status->enforcing = 1;
-            status->policyload = 1;
+            status->policyload = 0;
             status->deny_unknown = !security_get_allow_unknown(&selinux_state);
             smp_wmb();
             WRITE_ONCE(ksu_selinux_fake_status_page, page);
