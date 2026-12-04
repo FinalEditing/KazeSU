@@ -71,7 +71,15 @@ object SuSFSRuntimeVerifier {
     fun parseRuntimeStateJson(raw: String): SuSFSRuntimeState? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
-        val root = runCatching { json.parseToJsonElement(trimmed).jsonObject }.getOrNull() ?: return null
+        val candidate = if (trimmed.startsWith("{")) {
+            trimmed
+        } else {
+            trimmed.lineSequence()
+                .map { it.trim() }
+                .lastOrNull { it.startsWith("{") && it.endsWith("}") }
+                ?: return null
+        }
+        val root = runCatching { json.parseToJsonElement(candidate).jsonObject }.getOrNull() ?: return null
         val abiVersion = root.intField("abi_version") ?: return null
         val capsObj = root["capabilities"]?.let { runCatching { it.jsonObject }.getOrNull() }
         val capabilities = SuSFSRuntimeCapabilities(

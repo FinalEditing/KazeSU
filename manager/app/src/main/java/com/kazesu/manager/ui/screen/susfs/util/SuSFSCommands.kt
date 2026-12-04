@@ -29,11 +29,16 @@ object SuSFSCommands {
     suspend fun executeSusfsCommandDirect(command: String): CommandResult = withContext(Dispatchers.IO) {
         try {
             val shell = getRootShell()
-            val result = shell.newJob().add("${getKsuDaemonPath()} susfs $command").exec()
+            val output = mutableListOf<String>()
+            val errors = mutableListOf<String>()
+            val result = shell.newJob()
+                .add("${SuSFSConfig.shellQuote(getKsuDaemonPath())} susfs $command")
+                .to(output, errors)
+                .exec()
             CommandResult(
                 isSuccess = result.isSuccess,
-                output = result.out.joinToString("\n"),
-                errorOutput = result.err.joinToString("\n")
+                output = output.joinToString("\n"),
+                errorOutput = errors.joinToString("\n")
             )
         } catch (e: Exception) {
             CommandResult(false, "", e.message ?: "Unknown error")
@@ -52,7 +57,7 @@ object SuSFSCommands {
 
     suspend fun createMagiskModule(): Boolean = withContext(Dispatchers.IO) {
         try {
-            val result = runCmdWithResult("${getKsuDaemonPath()} susfs module install")
+            val result = runCmdWithResult("${SuSFSConfig.shellQuote(getKsuDaemonPath())} susfs module install")
             if (!result.isSuccess) {
                 Log.e(TAG, "Module install failed: ${result.errorOutput}")
             }
@@ -65,7 +70,7 @@ object SuSFSCommands {
 
     suspend fun removeMagiskModule(): Boolean = withContext(Dispatchers.IO) {
         try {
-            val result = runCmdWithResult("${getKsuDaemonPath()} susfs module remove")
+            val result = runCmdWithResult("${SuSFSConfig.shellQuote(getKsuDaemonPath())} susfs module remove")
             if (!result.isSuccess) {
                 Log.e(TAG, "Module remove failed: ${result.errorOutput}")
             }
@@ -82,7 +87,7 @@ object SuSFSCommands {
 
     suspend fun isMagiskModuleInstalled(): Boolean? = withContext(Dispatchers.IO) {
         try {
-            val result = runCmdWithResult("${getKsuDaemonPath()} susfs module status")
+            val result = runCmdWithResult("${SuSFSConfig.shellQuote(getKsuDaemonPath())} susfs module status")
             if (!result.isSuccess) return@withContext null
             when (result.output.trim().lowercase()) {
                 "installed" -> true
@@ -98,8 +103,15 @@ object SuSFSCommands {
     suspend fun getRuntimeState(): SuSFSRuntimeState? = withContext(Dispatchers.IO) {
         try {
             val result = executeSusfsCommandDirect("runtime-state --json")
-            if (!result.isSuccess) return@withContext null
-            SuSFSRuntimeVerifier.parseRuntimeStateJson(result.output)
+            if (!result.isSuccess) {
+                Log.w(TAG, "runtime-state failed: out=${result.output} err=${result.errorOutput}")
+                return@withContext null
+            }
+            SuSFSRuntimeVerifier.parseRuntimeStateJson(result.output).also { parsed ->
+                if (parsed == null) {
+                    Log.w(TAG, "runtime-state JSON parse failed: out=${result.output}")
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to query SuSFS runtime state", e)
             null
@@ -111,7 +123,10 @@ object SuSFSCommands {
             val result = executeSusfsCommandDirect(
                 "verify-path ${SuSFSConfig.shellQuote(kind)} ${SuSFSConfig.shellQuote(path)}"
             )
-            if (!result.isSuccess) return@withContext null
+            if (!result.isSuccess) {
+                Log.w(TAG, "verify-path($kind, $path) failed: out=${result.output} err=${result.errorOutput}")
+                return@withContext null
+            }
             when (result.output.trim().lowercase()) {
                 "true" -> true
                 "false" -> false
@@ -124,11 +139,13 @@ object SuSFSCommands {
     }
 
     private fun runCmdWithResult(cmd: String): CommandResult {
-        val result = Shell.getShell().newJob().add(cmd).exec()
+        val output = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        val result = getRootShell().newJob().add(cmd).to(output, errors).exec()
         return CommandResult(
             isSuccess = result.isSuccess,
-            output = result.out.joinToString("\n"),
-            errorOutput = result.err.joinToString("\n")
+            output = output.joinToString("\n"),
+            errorOutput = errors.joinToString("\n")
         )
     }
 

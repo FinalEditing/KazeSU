@@ -215,6 +215,21 @@ class SuSFSRuntimeVerificationTest {
         assertEquals(ConfigRuntimeStatus.UNVERIFIED, SuSFSRuntimeVerifier.verifyAutoStartModule(true, null))
     }
 
+    @Test
+    fun parseRuntimeStateJsonHandlesTrailingNoiseAndRejectsBlank() {
+        assertNull(SuSFSRuntimeVerifier.parseRuntimeStateJson(""))
+        assertNull(SuSFSRuntimeVerifier.parseRuntimeStateJson("   \n  "))
+        val noisy = """
+            warning: something on stdout
+            {"abi_version":1,"capabilities":{"enable_log":true},"enable_log":true}
+        """.trimIndent()
+        val parsed = SuSFSRuntimeVerifier.parseRuntimeStateJson(noisy)
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.abiVersion)
+        assertTrue(parsed.capabilities.enableLog)
+        assertTrue(parsed.enableLog)
+    }
+
     private fun sampleState(
         enableLog: Boolean = false,
         avcLogSpoofing: Boolean = false,
