@@ -1,4 +1,5 @@
 #include "feature/selinux_hide.h"
+#include <linux/atomic.h>
 #include <linux/rcupdate.h>
 #include <linux/slab.h>
 #include <linux/mm.h>
@@ -53,7 +54,7 @@ static const char KERNEL_SU_RC[] =
     "\n";
 // clang-format on
 
-#ifdef CONFIG_KSU_TRACEPOINT_HOOK
+#if defined(CONFIG_KSU_TRACEPOINT_HOOK) && !defined(CONFIG_KSU_DISABLE_SAFEMODE)
 static struct work_struct stop_input_hook_work;
 #endif
 
@@ -474,7 +475,19 @@ void ksu_handle_initrc(struct file *file)
     ksu_install_rc_hook(file);
 }
 
+#ifdef CONFIG_KSU_DISABLE_SAFEMODE
+int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value)
+{
+    return 0;
+}
+
+bool ksu_is_safe_mode(void)
+{
+    return false;
+}
+#else
 static unsigned int volumedown_pressed_count = 0;
+static atomic_t ksu_input_hook_stopped = ATOMIC_INIT(0);
 
 static bool is_volumedown_enough(unsigned int count)
 {
@@ -483,10 +496,13 @@ static bool is_volumedown_enough(unsigned int count)
 
 int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value)
 {
+    if (atomic_read(&ksu_input_hook_stopped) || READ_ONCE(ksu_boot_completed))
+        return 0;
+
     if (*type == EV_KEY && *code == KEY_VOLUMEDOWN) {
         int val = *value;
-        if (val) {
-            // key pressed, count it
+        /* Count only fresh key press (val == 1), never auto-repeat (val == 2). */
+        if (val == 1) {
             volumedown_pressed_count += 1;
             if (is_volumedown_enough(volumedown_pressed_count)) {
                 ksu_stop_input_hook_runtime();
@@ -497,24 +513,29 @@ int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *v
     return 0;
 }
 
-bool ksu_is_safe_mode()
+bool ksu_is_safe_mode(void)
 {
+    static bool checked = false;
     static bool safe_mode = false;
-    if (safe_mode) {
-        // don't need to check again, userspace may call multiple times
-        return true;
+
+    if (checked) {
+        // Latch the early-boot result so normal runtime volume presses
+        // can never flip KazeSU into safe mode later.
+        return safe_mode;
     }
 
     if (ksu_late_loaded) {
+        checked = true;
         return false;
     }
 
     // stop hook first!
     ksu_stop_input_hook_runtime();
+    checked = true;
 
     pr_info("volumedown_pressed_count: %d\n", volumedown_pressed_count);
     if (is_volumedown_enough(volumedown_pressed_count)) {
-        // pressed over 3 times
+        // pressed over 3 times during early boot
         pr_info("KEY_VOLUMEDOWN pressed max times, safe mode detected!\n");
         safe_mode = true;
         return true;
@@ -522,6 +543,7 @@ bool ksu_is_safe_mode()
 
     return false;
 }
+#endif
 
 static void ksu_execve_hook_ksud_common(const char __user *filename_user, const char __user *const __user *argv_user)
 {
@@ -656,7 +678,7 @@ void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_pt
 #endif
 #endif // !CONFIG_KSU_TRACEPOINT_HOOK
 
-#ifdef CONFIG_KSU_TRACEPOINT_HOOK
+#if defined(CONFIG_KSU_TRACEPOINT_HOOK) && !defined(CONFIG_KSU_DISABLE_SAFEMODE)
 static int input_handle_event_handler_pre(struct kprobe *p, struct pt_regs *regs)
 {
     unsigned int *type = (unsigned int *)&PT_REGS_PARM2(regs);
@@ -678,13 +700,12 @@ static void do_stop_input_hook(struct work_struct *work)
 
 void ksu_stop_input_hook_runtime(void)
 {
-#ifdef CONFIG_KSU_TRACEPOINT_HOOK
-    static bool input_hook_stopped = false;
-    if (input_hook_stopped) {
+#ifndef CONFIG_KSU_DISABLE_SAFEMODE
+    if (atomic_xchg(&ksu_input_hook_stopped, 1))
         return;
-    }
-    input_hook_stopped = true;
+#ifdef CONFIG_KSU_TRACEPOINT_HOOK
     schedule_work(&stop_input_hook_work);
+#endif
 #endif
 }
 
@@ -692,23 +713,30 @@ void ksu_stop_input_hook_runtime(void)
 void __init ksu_ksud_init()
 {
 #ifdef CONFIG_KSU_TRACEPOINT_HOOK
-    int ret;
-
     ksu_syscall_table_hook(__NR_read, ksu_sys_read, &orig_sys_read);
     ksu_syscall_table_hook(__NR_fstat, ksu_sys_fstat, &orig_sys_fstat);
 
-    ret = register_kprobe(&input_event_kp);
-    pr_info("ksud: input_event_kp: %d\n", ret);
-
-    INIT_WORK(&stop_input_hook_work, do_stop_input_hook);
+#ifndef CONFIG_KSU_DISABLE_SAFEMODE
+    {
+        int ret = register_kprobe(&input_event_kp);
+        pr_info("ksud: input_event_kp: %d\n", ret);
+        INIT_WORK(&stop_input_hook_work, do_stop_input_hook);
+    }
+#else
+    pr_info("ksud: volume-down safe mode disabled via CONFIG_KSU_DISABLE_SAFEMODE\n");
+#endif
+#else
+#ifdef CONFIG_KSU_DISABLE_SAFEMODE
+    pr_info("ksud: manual hook mode (volume-down safe mode disabled via CONFIG_KSU_DISABLE_SAFEMODE)\n");
 #else
     pr_info("ksud: manual hook mode, kernel call sites provide read/fstat/input hooks\n");
+#endif
 #endif
 }
 
 void __exit ksu_ksud_exit()
 {
-#ifdef CONFIG_KSU_TRACEPOINT_HOOK
+#if defined(CONFIG_KSU_TRACEPOINT_HOOK) && !defined(CONFIG_KSU_DISABLE_SAFEMODE)
     // TODO:
     // this should be done before unregister vfs_read_kp
     // stop_init_rc_hook();
