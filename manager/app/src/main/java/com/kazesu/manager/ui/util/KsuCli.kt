@@ -1955,10 +1955,16 @@ data class VaultVerifyResult(
     val issues: List<String> = emptyList(),
 )
 
+private fun runRootMultiline(shell: Shell, cmd: String): String {
+    val lines = ArrayList<String>()
+    shell.newJob().add(cmd).to(lines, null).exec()
+    return lines.joinToString("\n").trim()
+}
+
 fun getVaultState(): VaultState {
     return runCatching {
         val shell = getRootShell()
-        val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault list").trim()
+        val out = runRootMultiline(shell, "${getKsuDaemonPath()} kazezygisk vault list")
         val json = org.json.JSONObject(out)
         val hiddenArr = json.optJSONArray("hidden_uids")
         val hidden = (0 until (hiddenArr?.length() ?: 0)).mapNotNull { idx ->
@@ -2011,13 +2017,13 @@ fun getVaultState(): VaultState {
 
 fun syncZygiskVault(): Boolean = runCatching {
     val shell = getRootShell()
-    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault sync").trim()
+    val out = runRootMultiline(shell, "${getKsuDaemonPath()} kazezygisk vault sync")
     org.json.JSONObject(out).has("active_links")
 }.getOrDefault(false)
 
 fun verifyZygiskVault(): VaultVerifyResult = runCatching {
     val shell = getRootShell()
-    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault verify").trim()
+    val out = runRootMultiline(shell, "${getKsuDaemonPath()} kazezygisk vault verify")
     val json = org.json.JSONObject(out)
     val leaked = json.optJSONArray("leaked_module_sos").toStringList()
     val issuesArr = json.optJSONArray("issues")
