@@ -14,7 +14,7 @@
 #include "infra/symbol_resolver.h"
 #include "kpm.h"
 #include "bridge.h"
-#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
 #include "kpm_internal.h"
 #endif
 
@@ -28,7 +28,7 @@
 long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
                               unsigned long a3, unsigned long a4)
 {
-#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
     return kpm_runtime_dispatch(op, a1, a2, a3, a4);
 #elif defined(CONFIG_ARM64)
     typedef long (*handler_t)(const struct pt_regs *);

@@ -25,11 +25,13 @@
 #include <linux/set_memory.h>
 #include <linux/uaccess.h>
 #include <linux/spinlock.h>
+#include <linux/version.h>
 #include <linux/errno.h>
 #include <linux/bug.h>
 #include <asm/cacheflush.h>
 #include <asm/fixmap.h>
 #include <asm/insn.h>
+#include <asm/ptrace.h>
 #include <asm/unistd.h>
 
 #include "hook/patch_memory.h"
@@ -39,6 +41,18 @@
 #define KPM_TRAMP_SLOT_SIZE   256
 #define KPM_TRAMP_SLOTS_PAGE  (PAGE_SIZE / KPM_TRAMP_SLOT_SIZE)
 #define KPM_NOP_INSN          0xD503201FU
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0) || defined(KSU_COMPAT_HAS_COPY_FROM_KERNEL_NOFAULT)
+#define kpm_kernel_read(dst, src, sz)   copy_from_kernel_nofault((dst), (src), (sz))
+#else
+#define kpm_kernel_read(dst, src, sz)   probe_kernel_read((dst), (src), (sz))
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0) || defined(KSU_COMPAT_HAS_COPY_TO_KERNEL_NOFAULT)
+#define kpm_kernel_write(dst, src, sz)  copy_to_kernel_nofault((dst), (src), (sz))
+#else
+#define kpm_kernel_write(dst, src, sz)  probe_kernel_write((dst), (src), (sz))
+#endif
 
 struct kpm_tramp_page {
 	void *base;
@@ -92,7 +106,7 @@ static int kpm_write_via_fixmap(void *dst, const void *src, size_t len,
 			return phy_err;
 
 		map = (void *)set_fixmap_offset(FIX_TEXT_POKE0, phy);
-		ret = (int)probe_kernel_write(map, s, chunk);
+		ret = (int)kpm_kernel_write(map, s, chunk);
 		clear_fixmap(FIX_TEXT_POKE0);
 		if (ret)
 			return ret;
@@ -675,8 +689,8 @@ static kpm_hook_err_t kpm_hook_inline_locked(void *func, void *replace,
 	e->patch_cnt = patch_cnt;
 
 	for (i = 0; i < patch_cnt; i++) {
-		if (probe_kernel_read(&e->orig_insns[i],
-				      (u32 *)func + i, sizeof(u32))) {
+		if (kpm_kernel_read(&e->orig_insns[i],
+				    (u32 *)func + i, sizeof(u32))) {
 			kpm_tramp_free_locked(e->relo_buf);
 			kfree(e);
 			return KPM_HOOK_BAD_ADDRESS;
@@ -755,9 +769,9 @@ kpm_hook_err_t kpm_hook_prepare(struct kpm_raw_hook *h)
 							 h->replace_addr);
 
 	for (i = 0; i < h->tramp_insts_num; i++) {
-		if (probe_kernel_read(&h->origin_insts[i],
-				      (u32 *)(uintptr_t)h->func_addr + i,
-				      sizeof(u32)))
+		if (kpm_kernel_read(&h->origin_insts[i],
+				    (u32 *)(uintptr_t)h->func_addr + i,
+				    sizeof(u32)))
 			return KPM_HOOK_BAD_ADDRESS;
 	}
 
@@ -810,7 +824,7 @@ void kpm_fp_hook(uintptr_t fp_addr, void *replace, void **backup)
 
 	if (!fp_addr || !replace)
 		return;
-	if (probe_kernel_read(&orig, (void *)fp_addr, sizeof(orig)))
+	if (kpm_kernel_read(&orig, (void *)fp_addr, sizeof(orig)))
 		return;
 	if (backup)
 		*backup = orig;
@@ -996,7 +1010,7 @@ static kpm_hook_err_t kpm_wrap_common(void *target, int is_fp, int32_t argno,
 	if (is_fp) {
 		void *orig = NULL;
 
-		if (probe_kernel_read(&orig, target, sizeof(orig))) {
+		if (kpm_kernel_read(&orig, target, sizeof(orig))) {
 			kpm_tramp_free_locked(chain->stub_addr);
 			kfree(chain);
 			mutex_unlock(&kpm_hook_lock);
@@ -1089,7 +1103,7 @@ void kpm_fp_hook_unwrap(uintptr_t fp_addr, void *before, void *after)
 }
 
 /* --------------------------------------------------------------------------
- * Syscall Table Hooking (Linux 4.14: has_syscall_wrapper == 0)
+ * Syscall Table Hooking (4.14 direct args / 4.19+ pt_regs syscall wrapper)
  * -------------------------------------------------------------------------- */
 
 static void **kpm_get_syscall_table(bool is_compat)
@@ -1123,7 +1137,7 @@ uintptr_t kpm_syscalln_addr(int nr, bool is_compat)
 
 	if (!tbl || nr < 0 || nr >= kpm_max_syscalls(is_compat))
 		return 0;
-	if (probe_kernel_read(&fn, &tbl[nr], sizeof(fn)))
+	if (kpm_kernel_read(&fn, &tbl[nr], sizeof(fn)))
 		return 0;
 	return (uintptr_t)fn;
 }
@@ -1193,6 +1207,27 @@ void kpm_unhook_compat_syscalln(int nr, void *before, void *after)
 	kpm_fp_unwrap_syscalln(nr, true, before, after);
 }
 
+#ifdef CONFIG_ARCH_HAS_SYSCALL_WRAPPER
+typedef long (*kpm_sysfn_regs_t)(const struct pt_regs *regs);
+
+long __nocfi kpm_raw_syscall6(long nr, long a0, long a1, long a2, long a3,
+			      long a4, long a5)
+{
+	uintptr_t addr = kpm_syscalln_addr((int)nr, false);
+	struct pt_regs regs = { 0 };
+
+	if (!addr)
+		return -ENOSYS;
+	regs.regs[0] = (u64)a0;
+	regs.regs[1] = (u64)a1;
+	regs.regs[2] = (u64)a2;
+	regs.regs[3] = (u64)a3;
+	regs.regs[4] = (u64)a4;
+	regs.regs[5] = (u64)a5;
+	regs.regs[8] = (u64)nr;
+	return ((kpm_sysfn_regs_t)addr)(&regs);
+}
+#else
 typedef long (*kpm_sysfn6_t)(long, long, long, long, long, long);
 
 long __nocfi kpm_raw_syscall6(long nr, long a0, long a1, long a2, long a3,
@@ -1204,6 +1239,7 @@ long __nocfi kpm_raw_syscall6(long nr, long a0, long a1, long a2, long a3,
 		return -ENOSYS;
 	return ((kpm_sysfn6_t)addr)(a0, a1, a2, a3, a4, a5);
 }
+#endif
 
 long kpm_raw_syscall0(long nr)
 {

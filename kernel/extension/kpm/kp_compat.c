@@ -120,10 +120,10 @@ struct kp_mm_struct_offset {
 };
 
 /* Core KP global DATA variables */
-static u32 kp_kver = (u32)LINUX_VERSION_CODE; /* 0x040eff on 4.14.357 */
+static u32 kp_kver = (u32)LINUX_VERSION_CODE; /* dynamic (4.14–4.19) */
 static u32 kp_kpver = KPM_KP_VERSION_CODE;    /* 0x000e00 (0.14.0) */
 static u32 kp_endian;                         /* 0 = little-endian */
-static int kp_has_syscall_wrapper;            /* 0 on Linux 4.14 */
+static int kp_has_syscall_wrapper = IS_ENABLED(CONFIG_ARCH_HAS_SYSCALL_WRAPPER) ? 1 : 0;
 static int kp_has_config_compat = IS_ENABLED(CONFIG_COMPAT) ? 1 : 0;
 static int kp_thread_info_in_task = IS_ENABLED(CONFIG_THREAD_INFO_IN_TASK) ? 1 : 0;
 static int kp_thread_size = THREAD_SIZE;

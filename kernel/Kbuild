@@ -140,9 +140,9 @@ kernelsu-objs += extension/kpm/kpm.o
 kernelsu-objs += extension/kpm/compact.o
 kernelsu-objs += extension/kpm/super_access.o
 
-# Native in-kernel KPM runtime for ARM64 pre-4.19 kernels (no kpimg/kptools).
+# Native in-kernel KPM runtime for ARM64 pre-4.20 kernels (4.14–4.19, no kpimg/kptools).
 ifeq ($(CONFIG_ARM64),y)
-ifeq ($(shell test \( $(VERSION) -lt 4 -o \( $(VERSION) -eq 4 -a $(PATCHLEVEL) -lt 19 \) \) && echo y),y)
+ifeq ($(shell test \( $(VERSION) -lt 4 -o \( $(VERSION) -eq 4 -a $(PATCHLEVEL) -le 19 \) \) && echo y),y)
 kernelsu-objs += extension/kpm/kpm_loader.o
 kernelsu-objs += extension/kpm/kpm_hook.o
 kernelsu-objs += extension/kpm/kpm_transit.o
@@ -312,12 +312,12 @@ KSU_PACKAGE_NAME ?= com.kazesu.manager
 else
 KSU_PACKAGE_NAME ?= com.kazesu.manager.pr
 endif
-# Obsidian KazeSU manager signing certificate (`CN=Obsidian KazeSU Manager`).
+# FinalEditing KazeSU manager signing certificate (`CN=Rosemary KazeSU`).
 # Pin both size and SHA-256 here so direct kernel builds and build.sh stay in
 # lockstep with the rebuilt manager APK; override via make/env if signing with a
 # different key.
-KSU_EXPECTED_SIZE ?= 0x340
-KSU_EXPECTED_HASH ?= 6f0a0236056e0a5e54bda86bf6912566f6e6e9f4502f5ece6b7028343b6133a7
+KSU_EXPECTED_SIZE ?= 0x352
+KSU_EXPECTED_HASH ?= 6d56bcdb2b3a94f174b8c1f0a9ef336e5e238edf95b706af40ed1dd0dc5511cf
 
 $(info -- KernelSU Manager package name: $(KSU_PACKAGE_NAME))
 $(info -- KernelSU Manager signature size: $(KSU_EXPECTED_SIZE))

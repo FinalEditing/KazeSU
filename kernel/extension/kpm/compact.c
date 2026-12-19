@@ -29,7 +29,7 @@
 #include "compact.h"
 #include "policy/allowlist.h"
 #include "manager/manager_identity.h"
-#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
 #include "kpm_internal.h"
 #endif
 
@@ -91,7 +91,7 @@ unsigned long sukisu_compact_find_symbol(const char *name)
     if (!name || !name[0])
         return 0;
 
-#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
     addr = kp_compat_lookup_symbol(name);
     if (addr)
         return addr;
@@ -110,7 +110,7 @@ unsigned long sukisu_compact_find_symbol(const char *name)
     if (addr)
         return addr;
 
-#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 19, 0)
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
     addr = kp_compat_lookup_by_suffix(name);
     if (addr)
         return addr;
