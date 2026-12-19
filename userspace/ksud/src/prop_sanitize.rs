@@ -177,6 +177,9 @@ const KNOWN_COMPANION_PACKAGES: &[&str] = &[
     "ts.io.trickystore",
     "io.github.beakthoven.TrickyStoreOSS",
     "com.obsidian.studio",
+    "com.kousei.kaorios",
+    "com.franco.kernel",
+    "com.agy",
 ];
 
 const COMPANION_TOKENS: &[&str] = &[
@@ -296,6 +299,9 @@ mod tests {
         assert!(is_auto_cloak_companion_package("bin.mt.termex"));
         assert!(is_auto_cloak_companion_package("io.github.hml.hidemyapplist"));
         assert!(is_auto_cloak_companion_package("me.custom.trickystore"));
+        assert!(is_auto_cloak_companion_package("com.kousei.kaorios"));
+        assert!(is_auto_cloak_companion_package("com.franco.kernel"));
+        assert!(is_auto_cloak_companion_package("com.agy"));
         assert!(!is_auto_cloak_companion_package("com.android.settings"));
         assert!(!is_auto_cloak_companion_package("com.whatsapp"));
     }

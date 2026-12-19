@@ -103,6 +103,7 @@ pub struct HideappAuditReport {
     pub vfs_marked: bool,
     pub companion_cloak: bool,
     pub live_pids: Vec<i32>,
+    pub maps_scan_scope: String,
     pub leaked_mounts: Vec<String>,
     pub leaked_maps: Vec<String>,
     pub passed: bool,
@@ -887,9 +888,23 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         "nyazygisk",
         "jit-zygisk",
         "libzygisk",
+        "zygisk",
         "lsposed",
+        "lspd",
         "libriru",
+        "riru",
         "kazesu",
+        "kernelsu",
+        "magisk",
+        "shamiko",
+        "frida",
+        "edxposed",
+        "xposed",
+        "trickystore",
+        "kaorios",
+        "libkaoripif",
+        "nomount",
+        "susfs",
     ];
 
     let mut leaked_mounts = Vec::new();
@@ -918,6 +933,7 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         vfs_marked: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_VFS_MARKED) != 0,
         companion_cloak: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_COMPANION_CLOAK) != 0,
         live_pids,
+        maps_scan_scope: "ksu_domain_uid0".to_owned(),
         passed: hidden && leaked_mounts.is_empty() && leaked_maps.is_empty(),
         leaked_mounts,
         leaked_maps,
@@ -934,10 +950,14 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         );
         println!("  live_pids={:?}", report.live_pids);
         println!(
-            "  leaked_mounts={} leaked_maps={} verdict={}",
+            "  leaked_mounts={} leaked_maps={} maps_scan_scope={} verdict={}",
             report.leaked_mounts.len(),
             report.leaked_maps.len(),
+            report.maps_scan_scope,
             if report.passed { "PASS" } else { "WARN" }
+        );
+        println!(
+            "  note: /proc/<pid>/maps & mountinfo were scanned as uid=0 (ksu_domain), so Hideapps SU/SUSFS filtering for the target app UID is not exercised by this read"
         );
     }
     Ok(())
