@@ -1589,6 +1589,7 @@ data class BuiltinZygiskConfig(
     val dmesgLog: Boolean = false,
     // "debug", "info", "warn" or "error".
     val logLevel: String = "info",
+    val vaultEnabled: Boolean = true,
 )
 
 private fun org.json.JSONObject.optCleanString(key: String, fallback: String = ""): String =
@@ -1607,6 +1608,7 @@ fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
             crashProtection = json.optCleanString("crash_protection", "1") != "0",
             dmesgLog = json.optCleanString("dmesg_log") == "1",
             logLevel = json.optCleanString("log_level", "info").ifEmpty { "info" },
+            vaultEnabled = json.optCleanString("vault_enabled", "1") != "0",
         )
     }.getOrDefault(BuiltinZygiskConfig())
 }
@@ -1919,3 +1921,163 @@ fun createZygiskReport(): String? {
             .ifEmpty { null }
     }.getOrNull()
 }
+
+// --- Built-in Zygisk Vault ---------------------------------------------------
+
+data class VaultModule(
+    val id: String = "",
+    val name: String = "",
+    val slot: String = "",
+    val slotExists: Boolean = false,
+    val policy: String = "isolated",
+    val allowUids: List<Int> = emptyList(),
+    val denyUids: List<Int> = emptyList(),
+    val hasZygisk: Boolean = false,
+    val hasZn: Boolean = false,
+    val payloadCount: Int = 0,
+    val enabled: Boolean = true,
+    val updatedAt: Long = 0,
+)
+
+data class VaultState(
+    val vaultEnabled: Boolean = true,
+    val vaultRoot: String = "/data/adb/ksu/.zvlt",
+    val bridgeManifest: String = "/data/system/kazezygisk/vault.json",
+    val hiddenUids: List<Int> = emptyList(),
+    val modules: List<VaultModule> = emptyList(),
+)
+
+data class VaultVerifyResult(
+    val ok: Boolean = false,
+    val vaultEnabled: Boolean = true,
+    val slotCount: Int = 0,
+    val leakedModuleSos: List<String> = emptyList(),
+    val issues: List<String> = emptyList(),
+)
+
+fun getVaultState(): VaultState {
+    return runCatching {
+        val shell = getRootShell()
+        val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault list").trim()
+        val json = org.json.JSONObject(out)
+        val hiddenArr = json.optJSONArray("hidden_uids")
+        val hidden = (0 until (hiddenArr?.length() ?: 0)).mapNotNull { idx ->
+            hiddenArr?.optInt(idx, 0)?.takeIf { it > 0 }
+        }
+        val modsArr = json.optJSONArray("modules")
+        val mods = (0 until (modsArr?.length() ?: 0)).mapNotNull { idx ->
+            val obj = modsArr?.optJSONObject(idx) ?: return@mapNotNull null
+            val id = obj.optCleanString("id", "")
+            if (id.isEmpty()) return@mapNotNull null
+            val modDir = "/data/adb/modules/$id"
+            val disabledOut = ShellUtils.fastCmd(
+                shell,
+                "[ -f ${modDir.ksudShellArg()}/disable ] && echo 1 || echo 0"
+            ).trim()
+            val nameOut = ShellUtils.fastCmd(
+                shell,
+                "sed -n 's/^name=//p' ${modDir.ksudShellArg()}/module.prop 2>/dev/null | head -n 1"
+            ).trim()
+            val allowArr = obj.optJSONArray("allow_uids")
+            val denyArr = obj.optJSONArray("deny_uids")
+            VaultModule(
+                id = id,
+                name = nameOut.ifEmpty { id },
+                slot = obj.optCleanString("slot", ""),
+                slotExists = obj.optBoolean("slot_exists", false),
+                policy = obj.optCleanString("policy", "isolated"),
+                allowUids = (0 until (allowArr?.length() ?: 0)).mapNotNull { i ->
+                    allowArr?.optInt(i, 0)?.takeIf { it > 0 }
+                },
+                denyUids = (0 until (denyArr?.length() ?: 0)).mapNotNull { i ->
+                    denyArr?.optInt(i, 0)?.takeIf { it > 0 }
+                },
+                hasZygisk = obj.optBoolean("has_zygisk", false),
+                hasZn = obj.optBoolean("has_zn", false),
+                payloadCount = obj.optInt("payload_count", 0),
+                enabled = disabledOut != "1",
+                updatedAt = obj.optLong("updated_at", 0L),
+            )
+        }
+        VaultState(
+            vaultEnabled = json.optBoolean("vault_enabled", true),
+            vaultRoot = json.optCleanString("vault_root", "/data/adb/ksu/.zvlt"),
+            bridgeManifest = json.optCleanString("bridge_manifest", "/data/system/kazezygisk/vault.json"),
+            hiddenUids = hidden,
+            modules = mods,
+        )
+    }.getOrDefault(VaultState())
+}
+
+fun syncZygiskVault(): Boolean = runCatching {
+    val shell = getRootShell()
+    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault sync").trim()
+    org.json.JSONObject(out).has("active_links")
+}.getOrDefault(false)
+
+fun verifyZygiskVault(): VaultVerifyResult = runCatching {
+    val shell = getRootShell()
+    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault verify").trim()
+    val json = org.json.JSONObject(out)
+    val leaked = json.optJSONArray("leaked_module_sos").toStringList()
+    val issuesArr = json.optJSONArray("issues")
+    val issues = (0 until (issuesArr?.length() ?: 0)).mapNotNull { i ->
+        val obj = issuesArr?.optJSONObject(i) ?: return@mapNotNull null
+        val scope = obj.optCleanString("scope", "")
+        val msg = obj.optCleanString("message", "")
+        if (scope.isEmpty() && msg.isEmpty()) null else "$scope: $msg"
+    }
+    VaultVerifyResult(
+        ok = json.optBoolean("ok", false),
+        vaultEnabled = json.optBoolean("vault_enabled", true),
+        slotCount = json.optInt("slot_count", 0),
+        leakedModuleSos = leaked,
+        issues = issues,
+    )
+}.getOrDefault(VaultVerifyResult())
+
+fun isolateVaultModule(id: String): Boolean = runCatching {
+    val shell = getRootShell()
+    ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault isolate ${id.ksudShellArg()}")
+    true
+}.getOrDefault(false)
+
+fun restoreVaultModule(id: String): Boolean = runCatching {
+    val shell = getRootShell()
+    ShellUtils.fastCmd(
+        shell,
+        "${getKsuDaemonPath()} kazezygisk vault restore ${id.ksudShellArg()}"
+    ).trim() == "true"
+}.getOrDefault(false)
+
+fun setVaultModulePolicy(
+    id: String,
+    policy: String,
+    allowUids: List<Int>? = null,
+    denyUids: List<Int>? = null,
+): Boolean = runCatching {
+    val shell = getRootShell()
+    val allowArg = allowUids?.let { " --allow ${it.joinToString(",")}" }.orEmpty()
+    val denyArg = denyUids?.let { " --deny ${it.joinToString(",")}" }.orEmpty()
+    val out = ShellUtils.fastCmd(
+        shell,
+        "${getKsuDaemonPath()} kazezygisk vault policy ${id.ksudShellArg()} ${policy.ksudShellArg()}$allowArg$denyArg"
+    ).trim()
+    out == "true"
+}.getOrDefault(false)
+
+fun setVaultModuleEnabled(id: String, enabled: Boolean): Boolean = runCatching {
+    val shell = getRootShell()
+    val flagPath = "/data/adb/modules/$id/disable".ksudShellArg()
+    val cmd = if (enabled) "rm -f $flagPath" else "touch $flagPath"
+    ShellUtils.fastCmd(shell, cmd)
+    ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault sync")
+    true
+}.getOrDefault(false)
+
+fun uninstallVaultModule(id: String): Boolean = runCatching {
+    val shell = getRootShell()
+    ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} module uninstall ${id.ksudShellArg()}")
+    ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} kazezygisk vault sync")
+    true
+}.getOrDefault(false)

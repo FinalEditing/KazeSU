@@ -429,6 +429,36 @@ enum ZygiskCommand {
         #[command(subcommand)]
         command: ZygiskConfigCommand,
     },
+    /// Manage Zygisk Vault (isolated payload storage and per-module bridge links)
+    Vault {
+        #[command(subcommand)]
+        command: ZygiskVaultCommand,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum ZygiskVaultCommand {
+    /// List vaulted modules, opaque slots, policies, and hidden UIDs as JSON
+    List,
+    /// Seal any un-vaulted modules, prune orphans, sync Hideapps UIDs, and refresh daemon
+    Sync,
+    /// Verify Vault slot permissions, SHA-256 hashes, and module dir cleanliness
+    Verify,
+    /// Manually seal a module into Zygisk Vault
+    Isolate { id: String },
+    /// Restore a vaulted module back to `/data/adb/modules/<id>/zygisk/`
+    Restore { id: String },
+    /// Set per-module injection policy (`isolated`, `system_only`, `allowlist`, `global`)
+    Policy {
+        id: String,
+        policy: String,
+        /// Comma-separated allowed UIDs (used for `allowlist`)
+        #[arg(long)]
+        allow: Option<String>,
+        /// Comma-separated denied UIDs
+        #[arg(long)]
+        deny: Option<String>,
+    },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -1956,6 +1986,63 @@ pub fn run() -> Result<()> {
                 }
                 ZygiskConfigCommand::Set { key, value } => {
                     crate::kazezygisk::config_set(&key, &value)?;
+                    println!("true");
+                    Ok(())
+                }
+            },
+            ZygiskCommand::Vault { command } => match command {
+                ZygiskVaultCommand::List => {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&crate::zygisk_vault::list_json()?)?
+                    );
+                    Ok(())
+                }
+                ZygiskVaultCommand::Sync => {
+                    let report = crate::zygisk_vault::sync_all()?;
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    Ok(())
+                }
+                ZygiskVaultCommand::Verify => {
+                    let report = crate::zygisk_vault::verify_report();
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    if !report.ok {
+                        anyhow::bail!("Zygisk Vault verification found issues");
+                    }
+                    Ok(())
+                }
+                ZygiskVaultCommand::Isolate { id } => {
+                    let mod_dir = std::path::Path::new(crate::defs::MODULE_DIR).join(&id);
+                    anyhow::ensure!(mod_dir.is_dir(), "Module '{id}' not found");
+                    let report = crate::zygisk_vault::seal_module(&id, &mod_dir)?;
+                    let _ = crate::zygisk_vault::notify_daemon_refresh();
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    Ok(())
+                }
+                ZygiskVaultCommand::Restore { id } => {
+                    crate::zygisk_vault::restore_module(&id)?;
+                    println!("true");
+                    Ok(())
+                }
+                ZygiskVaultCommand::Policy {
+                    id,
+                    policy,
+                    allow,
+                    deny,
+                } => {
+                    let parse_uids = |opt: Option<String>| -> Option<Vec<u32>> {
+                        opt.map(|s| {
+                            s.split([',', ';', ' '])
+                                .filter_map(|p| p.trim().parse::<u32>().ok())
+                                .collect()
+                        })
+                    };
+                    crate::zygisk_vault::set_policy(
+                        &id,
+                        &policy,
+                        parse_uids(allow),
+                        parse_uids(deny),
+                    )?;
                     println!("true");
                     Ok(())
                 }

@@ -1,6 +1,8 @@
 package com.kazesu.manager.ui.screen.builtinzygisk
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,8 @@ import com.kazesu.manager.ui.UiMode
 import com.kazesu.manager.ui.component.rebootlistpopup.rememberRebootAction
 import com.kazesu.manager.ui.component.rebootlistpopup.rememberRebootChoices
 import com.kazesu.manager.ui.navigation3.LocalNavigator
+import com.kazesu.manager.ui.navigation3.Route
+import com.kazesu.manager.ui.screen.flash.FlashIt
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -110,6 +114,98 @@ fun BuiltinZygiskScreen() {
         }
     }
 
+    val zipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri))))
+        }
+    }
+
+    val vaultCallbacks = remember(viewModel, context, navigator) {
+        VaultCallbacks(
+            onToggleVaultEnabled = { enabled ->
+                viewModel.setVaultEnabled(enabled) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_saved else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onSyncVault = {
+                viewModel.syncVault { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_synced else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onVerifyVault = {
+                viewModel.verifyVault { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_verified else R.string.vault_toast_issues,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onAddModuleZip = {
+                zipPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onOpenHideapps = {
+                navigator.push(Route.HideappsSu)
+            },
+            onToggleExpand = viewModel::toggleVaultModuleExpanded,
+            onToggleModuleEnabled = { id, enabled ->
+                viewModel.setVaultModuleEnabled(id, enabled) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_saved else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onSetPolicy = { id, policy, allow, deny ->
+                viewModel.setVaultPolicy(id, policy, allow, deny) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_saved else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onIsolateModule = { id ->
+                viewModel.isolateModule(id) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_isolated else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onRestoreModule = { id ->
+                viewModel.restoreModule(id) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_restored else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onDeleteModule = { id ->
+                viewModel.deleteVaultModule(id) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) R.string.vault_toast_deleted else R.string.vault_toast_failed,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+        )
+    }
+
     exitTarget?.let { name ->
         SwitchRestartDialog(
             name = name,
@@ -137,6 +233,7 @@ fun BuiltinZygiskScreen() {
             onVerify = onVerify,
             onReport = onReport,
             onSetQuarantine = onSetQuarantine,
+            vaultCallbacks = vaultCallbacks,
         )
         UiMode.Material -> BuiltinZygiskMaterial(
             uiState = state,
@@ -150,6 +247,7 @@ fun BuiltinZygiskScreen() {
             onVerify = onVerify,
             onReport = onReport,
             onSetQuarantine = onSetQuarantine,
+            vaultCallbacks = vaultCallbacks,
         )
     }
 }

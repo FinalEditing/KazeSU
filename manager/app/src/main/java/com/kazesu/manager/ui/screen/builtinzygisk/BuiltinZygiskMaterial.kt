@@ -50,6 +50,7 @@ internal fun BuiltinZygiskMaterial(
     onVerify: () -> Unit,
     onReport: () -> Unit,
     onSetQuarantine: (String, Boolean) -> Unit,
+    vaultCallbacks: VaultCallbacks,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -382,6 +383,13 @@ internal fun BuiltinZygiskMaterial(
                                 )
                             }
                         )
+                    )
+                }
+
+                item {
+                    ZygiskVaultMaterialSection(
+                        uiState = uiState,
+                        callbacks = vaultCallbacks,
                     )
                 }
 

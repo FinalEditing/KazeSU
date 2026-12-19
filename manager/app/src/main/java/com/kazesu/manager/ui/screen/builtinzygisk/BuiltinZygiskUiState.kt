@@ -5,6 +5,8 @@ import com.kazesu.manager.data.model.Module
 import com.kazesu.manager.ui.util.BuiltinZygiskConfig
 import com.kazesu.manager.ui.util.BuiltinZygiskStatus
 import com.kazesu.manager.ui.util.InjectedZygiskModule
+import com.kazesu.manager.ui.util.VaultState
+import com.kazesu.manager.ui.util.VaultVerifyResult
 import com.kazesu.manager.ui.util.ZygiskHealth
 import com.kazesu.manager.ui.util.ZygiskImplementationInfo
 
@@ -25,6 +27,11 @@ data class BuiltinZygiskUiState(
     val expandedInjectedId: String? = null,
     // Whether the served modules are listed in the status card.
     val injectedGroupExpanded: Boolean = true,
+    // Built-in Zygisk Vault state, verification receipt, and expanded module row.
+    val vaultState: VaultState = VaultState(),
+    val vaultVerify: VaultVerifyResult? = null,
+    val expandedVaultId: String? = null,
+    val vaultBusy: Boolean = false,
 )
 
 /// The localized outcome of the last completed boot.

@@ -43,6 +43,8 @@ mod init_event;
 mod kaze_mount;
 #[cfg(target_os = "android")]
 pub mod kazezygisk;
+#[cfg(target_os = "android")]
+pub mod zygisk_vault;
 #[cfg(target_arch = "aarch64")]
 mod kpm;
 #[cfg(target_os = "android")]

@@ -63,6 +63,7 @@ fun BuiltinZygiskMiuix(
     onVerify: () -> Unit,
     onReport: () -> Unit,
     onSetQuarantine: (String, Boolean) -> Unit,
+    vaultCallbacks: VaultCallbacks,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
@@ -350,6 +351,13 @@ fun BuiltinZygiskMiuix(
                         onSelectedIndexChange = { onSetOption("log_level", levels[it]) }
                     )
                 }
+            }
+
+            item {
+                ZygiskVaultMiuixSection(
+                    uiState = uiState,
+                    callbacks = vaultCallbacks,
+                )
             }
 
             item {
