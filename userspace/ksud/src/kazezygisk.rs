@@ -271,21 +271,11 @@ pub fn monitor_process() -> Option<(i32, String)> {
 /// (Zygisk Next: `kazezygiskd-zn-companion`), so its executable still lives in the
 /// staging directory and the path alone would report every loaded module as one more
 /// daemon. Its `argv[0]` is what tells it apart.
-fn is_companion_cmdline(pid: i32) -> bool {
-    let Ok(bytes) = fs::read(format!("/proc/{pid}/cmdline")) else {
-        return false;
-    };
-    let mut parts = bytes.split(|&b| b == 0).filter(|s| !s.is_empty());
-    let _argv0 = parts.next();
-    matches!(parts.next(), Some(b"companion" | b"zn-companion"))
-}
-
 pub fn daemon_processes() -> Vec<(i32, String)> {
     staged_processes("kazezygiskd")
         .into_iter()
         .filter(|(pid, _)| {
-            !is_companion_cmdline(*pid)
-                && read_process(*pid).is_none_or(|process| companion_name(&process.argv0).is_none())
+            read_process(*pid).is_none_or(|process| companion_name(&process.argv0).is_none())
         })
         .collect()
 }
@@ -1803,12 +1793,9 @@ fn bootstrap_engine() -> Result<()> {
     // Deliberately not wiped: on a late load or soft reboot a monitor from the previous
     // session may still own the control socket here.
     create_sys_perm(KAZEZYGISK_WORK_DIR)?;
-    // The engine reads its quarantine and Zygisk Vault bridge manifest from the
-    // runtime directory; keep both synchronized before spawning the monitor.
+    // The engine reads its quarantine from the runtime directory; keep that copy in
+    // sync after a factory reset or a hand edit of the ksud list.
     let _ = sync_quarantine(&quarantine_list());
-    if let Err(e) = crate::zygisk_vault::sync_all() {
-        warn!("Zygisk Vault sync before bootstrap failed: {e:#}");
-    }
     stage_assets(dir);
     if let Err(e) = verify_staged() {
         warn!("KazeZygisk payload integrity check failed: {e}");
@@ -2005,8 +1992,6 @@ const CONFIG_KEYS: &[(&str, &[&str], &str)] = &[
     // Capture dmesg into diagnostics reports.
     ("dmesg_log", &["0", "1"], "0"),
     ("log_level", &["debug", "info", "warn", "error"], "info"),
-    // Isolate Zygisk/ZN module payloads into /data/adb/ksu/.zvlt on install.
-    ("vault_enabled", &["0", "1"], "1"),
 ];
 
 fn config_path() -> PathBuf {

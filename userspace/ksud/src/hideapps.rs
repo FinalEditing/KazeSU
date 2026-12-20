@@ -391,7 +391,6 @@ pub fn add_cli(
         force_stop_package_all_users(package, &users);
     }
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!("Added {package} (profile={})", profile.as_str());
     Ok(())
 }
@@ -415,7 +414,6 @@ pub fn policy_cli(
         ksucalls::hideapps_io(&raw mut cmd)?;
     }
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!("Updated policy for {package}: profile={}", profile.as_str());
     Ok(())
 }
@@ -433,7 +431,6 @@ pub fn remove_cli(package: &str) -> Result<()> {
         ksucalls::hideapps_io(&raw mut cmd)?;
     }
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!("Removed {package}");
     Ok(())
 }
@@ -466,7 +463,6 @@ pub fn set_cli(packages: &str, force_stop: bool) -> Result<()> {
         }
     }
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!("Updated Hideapps SU list");
     Ok(())
 }
@@ -474,7 +470,6 @@ pub fn set_cli(packages: &str, force_stop: bool) -> Result<()> {
 pub fn clear_cli() -> Result<()> {
     ksucalls::wipe_extension(ExtensionId::Hideapps as u32)?;
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!("Cleared Hideapps SU list");
     Ok(())
 }
@@ -496,7 +491,6 @@ pub fn force_stop_all_cli() -> Result<()> {
 pub fn set_enabled_cli(enabled: bool) -> Result<()> {
     ksucalls::set_extension(ExtensionId::Hideapps as u32, u64::from(enabled))?;
     reconcile_nomount();
-    let _ = crate::zygisk_vault::sync_hidden_uids();
     println!(
         "Hideapps SU {}",
         if enabled { "enabled" } else { "disabled" }

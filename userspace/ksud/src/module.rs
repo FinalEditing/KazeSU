@@ -612,11 +612,6 @@ pub fn prune_modules() -> Result<()> {
             warn!("Failed to clear configs for {module_id}: {e}");
         }
 
-        // Remove any isolated Zygisk Vault slot linked to this module
-        if let Err(e) = crate::zygisk_vault::remove_module(module_id) {
-            warn!("Failed to remove vault slot for {module_id}: {e}");
-        }
-
         // Finally remove the module directory
         if let Err(e) = remove_dir_all(module) {
             warn!("Failed to remove {}: {e}", module.display());
@@ -837,15 +832,9 @@ pub fn handle_updated_modules() -> Result<()> {
                     warn!("Failed to create {}: {e}", path.display());
                 }
             }
-            if let Some(id_str) = name.to_str()
-                && let Err(e) = crate::zygisk_vault::seal_module(id_str, &module_dir)
-            {
-                warn!("Failed to vault updated module '{id_str}': {e:#}");
-            }
         }
         Ok(())
     })?;
-    let _ = crate::zygisk_vault::sync_daemon_bridge();
     Ok(())
 }
 
@@ -979,32 +968,9 @@ fn install_module_to_system(zip: &str) -> Result<String> {
     if let Some(request) = hot_install::take_request(&updated_dir)
         && hot_install::apply(module_id, is_metamodule, &request)
     {
-        let live_dir = Path::new(MODULE_DIR).join(module_id);
-        match crate::zygisk_vault::seal_module(module_id, &live_dir) {
-            Ok(Some(rep)) => {
-                println!(
-                    "- Vault link created (slot: {}, policy: {}, {} payload(s) isolated)",
-                    rep.slot, rep.policy, rep.payload_count
-                );
-                let _ = crate::zygisk_vault::notify_daemon_refresh();
-            }
-            Ok(None) => {}
-            Err(e) => warn!("Vault seal after hot install failed for '{module_id}': {e:#}"),
-        }
         println!("- Module installed successfully, no reboot required!");
         info!("Module {module_id} installed successfully!");
         return Ok(module_id.to_owned());
-    }
-
-    match crate::zygisk_vault::seal_module(module_id, &updated_dir) {
-        Ok(Some(rep)) => {
-            println!(
-                "- Vault link created (slot: {}, policy: {}, {} payload(s) isolated)",
-                rep.slot, rep.policy, rep.payload_count
-            );
-        }
-        Ok(None) => {}
-        Err(e) => warn!("Vault seal failed for '{module_id}': {e:#}"),
     }
 
     let module_dir = Path::new(MODULE_DIR).join(module_id);

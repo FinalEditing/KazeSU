@@ -9,21 +9,13 @@ import com.kazesu.manager.ui.util.createZygiskReport
 import com.kazesu.manager.ui.util.getBuiltinZygiskConfig
 import com.kazesu.manager.ui.util.getBuiltinZygiskStatus
 import com.kazesu.manager.ui.util.getInjectedZygiskModules
-import com.kazesu.manager.ui.util.getVaultState
 import com.kazesu.manager.ui.util.getZygiskHealth
 import com.kazesu.manager.ui.util.getZygiskImplementationInfo
 import com.kazesu.manager.ui.util.getZygiskQuarantine
-import com.kazesu.manager.ui.util.isolateVaultModule
-import com.kazesu.manager.ui.util.restoreVaultModule
 import com.kazesu.manager.ui.util.setBuiltinZygiskConfig
-import com.kazesu.manager.ui.util.setVaultModuleEnabled
-import com.kazesu.manager.ui.util.setVaultModulePolicy
 import com.kazesu.manager.ui.util.setZygiskQuarantine
 import com.kazesu.manager.ui.util.switchToZygisk
-import com.kazesu.manager.ui.util.syncZygiskVault
-import com.kazesu.manager.ui.util.uninstallVaultModule
 import com.kazesu.manager.ui.util.verifyKazeZygisk
-import com.kazesu.manager.ui.util.verifyZygiskVault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,8 +39,6 @@ class BuiltinZygiskViewModel(
             val health = withContext(Dispatchers.IO) { getZygiskHealth() }
             val quarantine = withContext(Dispatchers.IO) { getZygiskQuarantine() }
             val injectedModules = withContext(Dispatchers.IO) { getInjectedZygiskModules() }
-            val vaultState = withContext(Dispatchers.IO) { getVaultState() }
-            val vaultVerify = withContext(Dispatchers.IO) { verifyZygiskVault() }
             val modulesResult = moduleRepo.getModules()
             val zygiskModules = modulesResult.getOrDefault(emptyList()).filter {
                 it.zygisk || it.suppressedByBuiltin
@@ -63,8 +53,6 @@ class BuiltinZygiskViewModel(
                     quarantine = quarantine,
                     injectedModules = injectedModules,
                     zygiskModules = zygiskModules,
-                    vaultState = vaultState,
-                    vaultVerify = vaultVerify,
                     expandedInjectedId = null
                 )
             }
@@ -141,116 +129,6 @@ class BuiltinZygiskViewModel(
             val list = withContext(Dispatchers.IO) { getZygiskQuarantine() }
             _uiState.update { it.copy(quarantine = list) }
             if (!ok) withContext(Dispatchers.Main) { onFailure() }
-        }
-    }
-
-    // --- Built-in Zygisk Vault actions --------------------------------------
-
-    private suspend fun refreshVaultOnly() {
-        val vaultState = withContext(Dispatchers.IO) { getVaultState() }
-        val vaultVerify = withContext(Dispatchers.IO) { verifyZygiskVault() }
-        val injectedModules = withContext(Dispatchers.IO) { getInjectedZygiskModules() }
-        _uiState.update {
-            it.copy(
-                vaultState = vaultState,
-                vaultVerify = vaultVerify,
-                injectedModules = injectedModules,
-                vaultBusy = false,
-            )
-        }
-    }
-
-    fun toggleVaultModuleExpanded(id: String) {
-        _uiState.update {
-            it.copy(expandedVaultId = if (it.expandedVaultId == id) null else id)
-        }
-    }
-
-    fun setVaultEnabled(enabled: Boolean, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) {
-                val setOk = setBuiltinZygiskConfig("vault_enabled", if (enabled) "1" else "0")
-                if (setOk) syncZygiskVault()
-                setOk
-            }
-            val config = withContext(Dispatchers.IO) { getBuiltinZygiskConfig() }
-            _uiState.update { it.copy(config = config) }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun syncVault(onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) { syncZygiskVault() }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun verifyVault(onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val res = withContext(Dispatchers.IO) { verifyZygiskVault() }
-            _uiState.update { it.copy(vaultVerify = res, vaultBusy = false) }
-            withContext(Dispatchers.Main) { onResult(res.ok) }
-        }
-    }
-
-    fun isolateModule(id: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) {
-                isolateVaultModule(id) && syncZygiskVault()
-            }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun restoreModule(id: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) { restoreVaultModule(id) }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun setVaultPolicy(
-        id: String,
-        policy: String,
-        allowUids: List<Int>? = null,
-        denyUids: List<Int>? = null,
-        onResult: (Boolean) -> Unit,
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) {
-                setVaultModulePolicy(id, policy, allowUids, denyUids)
-            }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun setVaultModuleEnabled(id: String, enabled: Boolean, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) { setVaultModuleEnabled(id, enabled) }
-            refreshVaultOnly()
-            withContext(Dispatchers.Main) { onResult(ok) }
-        }
-    }
-
-    fun deleteVaultModule(id: String, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(vaultBusy = true) }
-            val ok = withContext(Dispatchers.IO) { uninstallVaultModule(id) }
-            load()
-            withContext(Dispatchers.Main) { onResult(ok) }
         }
     }
 }
