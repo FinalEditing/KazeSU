@@ -1,5 +1,7 @@
 package com.kazesu.manager.ui.screen.hideapps
 
+import com.kazesu.manager.Natives
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,9 +221,14 @@ fun HideappsMiuix(
                                 )
                                 Text(
                                     text = if (state.isSupported && state.uapiVersion >= 3) {
+                                        val abiLabel = if ((state.supportedFlags and Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE) != 0) {
+                                            "3.1"
+                                        } else {
+                                            state.uapiVersion.toString()
+                                        }
                                         stringResource(
                                             R.string.hideapps_status_meta_line,
-                                            state.uapiVersion,
+                                            abiLabel,
                                             state.customPaths.size,
                                             state.cloakPackages.size,
                                             state.activeVfsInodes,
@@ -834,6 +841,7 @@ private fun PerAppPolicyDialogMiuix(
                         R.string.hideapps_audit_nomount to audit.nomountBypass,
                         R.string.hideapps_audit_vfs to audit.vfsMarked,
                         R.string.hideapps_audit_cloak to audit.companionCloak,
+                        R.string.hideapps_audit_zygisk_isolate to audit.zygiskIsolate,
                     ).forEach { (resId, ok) ->
                         StatusTag(
                             label = stringResource(resId),

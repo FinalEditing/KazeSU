@@ -2163,6 +2163,9 @@
     <string name="hideapps_layer_nomount_short">NoMount</string>
     <string name="hideapps_layer_nomount_title">Kernel-Direct NoMount Bypass</string>
     <string name="hideapps_layer_nomount_desc">Bypass all NoMount overlay/file redirections directly in kernel RCU lookup with zero desync.</string>
+    <string name="hideapps_layer_zygisk_isolate_short">No Zygisk</string>
+    <string name="hideapps_layer_zygisk_isolate_title">Zygisk Complete Isolation (v3.1)</string>
+    <string name="hideapps_layer_zygisk_isolate_desc">Isolate the app from Zygisk even when Zygisk is enabled: skip all modules, clean mounts, clear env, and unmap Zygisk before app code runs.</string>
     <string name="hideapps_search_hint">Search apps or package name</string>
     <string name="hideapps_filter_all">All</string>
     <string name="hideapps_filter_hidden">Hidden</string>
@@ -2185,7 +2188,7 @@
     <string name="hideapps_import_failed">Failed to import Hideapps SU backup</string>
     <string name="hideapps_auto_hide_install">Auto-hide sensitive installs</string>
     <string name="hideapps_auto_hide_install_summary">Automatically isolate newly installed banking, wallet, government, or detector apps.</string>
-    <string name="hideapps_status_meta_line">ABI v%1$d · %2$d custom paths · %3$d cloaked · %4$d VFS inodes</string>
+    <string name="hideapps_status_meta_line">ABI v%1$s · %2$d custom paths · %3$d cloaked · %4$d VFS inodes</string>
     <string name="hideapps_smart_scan">Smart Scan</string>
     <string name="hideapps_paths_cloak">Paths &amp; Cloak</string>
     <string name="hideapps_force_stop_all">Force-stop all</string>
@@ -2223,6 +2226,7 @@
     <string name="hideapps_audit_nomount">NoMount Bypassed</string>
     <string name="hideapps_audit_vfs">VFS Marked</string>
     <string name="hideapps_audit_cloak">Companions Cloaked</string>
+    <string name="hideapps_audit_zygisk_isolate">Zygisk Isolated</string>
     <string name="hideapps_audit_pids">Live PIDs: %1$s · Mount leaks: %2$d · Map leaks: %3$d</string>
     <string name="hideapps_batch_selected">%1$d selected</string>
     <string name="hideapps_batch_strict">Hide (Banking)</string>

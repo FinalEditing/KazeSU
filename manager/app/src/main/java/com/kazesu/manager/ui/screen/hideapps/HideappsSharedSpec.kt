@@ -85,6 +85,12 @@ internal data class HideappsLayerBadgeSpec(
                 titleRes = R.string.hideapps_layer_nomount_title,
                 descRes = R.string.hideapps_layer_nomount_desc,
             ),
+            HideappsLayerBadgeSpec(
+                flag = Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE,
+                shortLabelRes = R.string.hideapps_layer_zygisk_isolate_short,
+                titleRes = R.string.hideapps_layer_zygisk_isolate_title,
+                descRes = R.string.hideapps_layer_zygisk_isolate_desc,
+            ),
         )
     }
 }

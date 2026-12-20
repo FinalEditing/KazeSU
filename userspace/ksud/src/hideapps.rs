@@ -102,6 +102,7 @@ pub struct HideappAuditReport {
     pub live_task_tif: bool,
     pub vfs_marked: bool,
     pub companion_cloak: bool,
+    pub zygisk_isolate: bool,
     pub live_pids: Vec<i32>,
     pub maps_scan_scope: String,
     pub leaked_mounts: Vec<String>,
@@ -889,6 +890,7 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         "jit-zygisk",
         "libzygisk",
         "zygisk",
+        "zn-module",
         "lsposed",
         "lspd",
         "libriru",
@@ -932,6 +934,7 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         live_task_tif: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_LIVE_TASK_TIF) != 0,
         vfs_marked: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_VFS_MARKED) != 0,
         companion_cloak: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_COMPANION_CLOAK) != 0,
+        zygisk_isolate: (status & ksu_uapi::KSU_HIDEAPPS_AUDIT_ZYGISK_ISOLATE) != 0,
         live_pids,
         maps_scan_scope: "ksu_domain_uid0".to_owned(),
         passed: hidden && leaked_mounts.is_empty() && leaked_maps.is_empty(),
@@ -945,8 +948,12 @@ pub fn doctor_cli(target: &str, json: bool) -> Result<()> {
         println!("Target: {} (UID {})", report.target, report.uid);
         println!("  hidden={} profile={} flags=0x{:x}", report.hidden, report.profile, report.effective_flags);
         println!(
-            "  live_tif={} nomount_bypass={} vfs_marked={} companion_cloak={}",
-            report.live_task_tif, report.nomount_bypass, report.vfs_marked, report.companion_cloak
+            "  live_tif={} nomount_bypass={} vfs_marked={} companion_cloak={} zygisk_isolate={}",
+            report.live_task_tif,
+            report.nomount_bypass,
+            report.vfs_marked,
+            report.companion_cloak,
+            report.zygisk_isolate
         );
         println!("  live_pids={:?}", report.live_pids);
         println!(

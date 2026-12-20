@@ -146,7 +146,7 @@ object Natives {
     external fun stealthState(): Int
     external fun stealthSet(enabled: Boolean): Boolean
 
-    // Hideapps SU (KSU_EXTENSION_HIDEAPPS = 6, ABI v3)
+    // Hideapps SU (KSU_EXTENSION_HIDEAPPS = 6, ABI v3.1)
     const val HIDEAPP_PROFILE_GLOBAL = 0
     const val HIDEAPP_PROFILE_BANKING = 1
     const val HIDEAPP_PROFILE_GAMING = 2
@@ -165,6 +165,7 @@ object Natives {
     const val HIDEAPP_FLAG_CUSTOM_VFS_PATHS = 1 shl 9
     const val HIDEAPP_FLAG_COMPANION_CLOAK = 1 shl 10
     const val HIDEAPP_FLAG_NOMOUNT_BYPASS = 1 shl 11
+    const val HIDEAPP_FLAG_ZYGISK_ISOLATE = 1 shl 12
 
     const val HIDEAPP_FLAGS_DEFAULT =
         HIDEAPP_FLAG_SUPERCALL_BLACKOUT or
@@ -178,7 +179,8 @@ object Natives {
             HIDEAPP_FLAG_KALLSYMS_UNAME_HIDE or
             HIDEAPP_FLAG_CUSTOM_VFS_PATHS or
             HIDEAPP_FLAG_COMPANION_CLOAK or
-            HIDEAPP_FLAG_NOMOUNT_BYPASS
+            HIDEAPP_FLAG_NOMOUNT_BYPASS or
+            HIDEAPP_FLAG_ZYGISK_ISOLATE
 
     const val HIDEAPP_FLAGS_PROFILE_BANKING = HIDEAPP_FLAGS_DEFAULT
     const val HIDEAPP_FLAGS_PROFILE_GAMING =
@@ -190,13 +192,15 @@ object Natives {
             HIDEAPP_FLAG_MAPS_SANITIZE or
             HIDEAPP_FLAG_CUSTOM_VFS_PATHS or
             HIDEAPP_FLAG_COMPANION_CLOAK or
-            HIDEAPP_FLAG_NOMOUNT_BYPASS
+            HIDEAPP_FLAG_NOMOUNT_BYPASS or
+            HIDEAPP_FLAG_ZYGISK_ISOLATE
     const val HIDEAPP_FLAGS_PROFILE_LIGHT =
         HIDEAPP_FLAG_SUPERCALL_BLACKOUT or
             HIDEAPP_FLAG_VFS_AUTO_HIDE or
             HIDEAPP_FLAG_MOUNT_FORCE_HIDE or
             HIDEAPP_FLAG_PROC_UID_HIDE or
-            HIDEAPP_FLAG_NOMOUNT_BYPASS
+            HIDEAPP_FLAG_NOMOUNT_BYPASS or
+            HIDEAPP_FLAG_ZYGISK_ISOLATE
 
     const val HIDEAPP_AUDIT_HIDDEN = 1 shl 0
     const val HIDEAPP_AUDIT_ISOLATED = 1 shl 1
@@ -206,6 +210,7 @@ object Natives {
     const val HIDEAPP_AUDIT_LIVE_TASK_TIF = 1 shl 5
     const val HIDEAPP_AUDIT_VFS_MARKED = 1 shl 6
     const val HIDEAPP_AUDIT_COMPANION_CLOAK = 1 shl 7
+    const val HIDEAPP_AUDIT_ZYGISK_ISOLATE = 1 shl 16
 
     external fun isHideappsSupported(): Boolean
     external fun isHideappsEnabled(): Boolean

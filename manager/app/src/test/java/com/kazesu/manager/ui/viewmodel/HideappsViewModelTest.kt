@@ -136,6 +136,11 @@ class HideappsViewModelTest {
             Natives.HIDEAPP_FLAGS_PROFILE_LIGHT,
             HideappProfile.resolveEffectiveFlags(HideappProfile.LIGHT, 0, 0xfff),
         )
+        assertTrue((Natives.HIDEAPP_FLAGS_DEFAULT and Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE) != 0)
+        assertTrue((Natives.HIDEAPP_FLAGS_PROFILE_BANKING and Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE) != 0)
+        assertTrue((Natives.HIDEAPP_FLAGS_PROFILE_GAMING and Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE) != 0)
+        assertTrue((Natives.HIDEAPP_FLAGS_PROFILE_LIGHT and Natives.HIDEAPP_FLAG_ZYGISK_ISOLATE) != 0)
+        assertTrue((Natives.HIDEAPP_AUDIT_ZYGISK_ISOLATE and 0xFF00) == 0)
     }
 
     @Test

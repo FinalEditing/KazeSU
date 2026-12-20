@@ -1992,6 +1992,9 @@ const CONFIG_KEYS: &[(&str, &[&str], &str)] = &[
     // Capture dmesg into diagnostics reports.
     ("dmesg_log", &["0", "1"], "0"),
     ("log_level", &["debug", "info", "warn", "error"], "info"),
+    // Clean-Fork Zero-Dirty mode is off by default (0 = keep fork/unshare PLT
+    // hooks so Hideapps v3.1 / denylist cleanly switch mount namespaces).
+    ("clean_fork", &["0", "1"], "0"),
 ];
 
 fn config_path() -> PathBuf {
