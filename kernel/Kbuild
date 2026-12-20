@@ -316,8 +316,8 @@ endif
 # Pin both size and SHA-256 here so direct kernel builds and build.sh stay in
 # lockstep with the rebuilt manager APK; override via make/env if signing with a
 # different key.
-KSU_EXPECTED_SIZE ?= 0x2dd
-KSU_EXPECTED_HASH ?= a71d11f568a6e4178a93c9e7d9d235c30bc10fe346623121f815f1730deb28ad
+KSU_EXPECTED_SIZE ?= 0x352
+KSU_EXPECTED_HASH ?= 10462febede773ec6bfabf1ab9b08d1b0bd078e8333f961f9a098993d0d31502
 
 $(info -- KernelSU Manager package name: $(KSU_PACKAGE_NAME))
 $(info -- KernelSU Manager signature size: $(KSU_EXPECTED_SIZE))
