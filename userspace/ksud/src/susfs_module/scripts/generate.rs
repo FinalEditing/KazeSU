@@ -35,6 +35,15 @@ fn should_configure_in_service(
             && (uname_value != DEFAULT_UNAME || build_time_value != DEFAULT_BUILD_TIME))
 }
 
+/// Emit the idempotent `set-cmdline-or-bootconfig` snippet for `path`.
+fn cmdline_spoof_section(cmdline_or_bootconfig_path: &str) -> String {
+    let quoted = shell_quote(cmdline_or_bootconfig_path);
+    let escaped = cmdline_or_bootconfig_path.replace('\'', "'\\''");
+    format!(
+        "\n# 替换 cmdline / bootconfig\nif [ -f {quoted} ]; then\n  if /data/adb/ksud susfs set-cmdline-or-bootconfig {quoted} >> \"$LOG_FILE\" 2>&1; then\n    echo \"$(get_current_time): 应用 cmdline/bootconfig 文件: {escaped}\" >> \"$LOG_FILE\"\n  else\n    echo \"$(get_current_time): 应用 cmdline/bootconfig 文件失败: {escaped}\" >> \"$LOG_FILE\"\n  fi\nelse\n  echo \"$(get_current_time): 指定的cmdline/bootconfig文件不存在: {escaped}\" >> \"$LOG_FILE\"\nfi\n\n"
+    )
+}
+
 /// `service.sh` — runs once the system services are up.
 ///
 /// Most `ksud susfs …` calls land here because `/sdcard` and the
@@ -75,6 +84,12 @@ pub fn service(
         uname_value,
         build_time_value,
     ) {
+        // Apply cmdline/bootconfig spoof immediately before any `sleep 45` wait
+        // so `/sdcard`-backed files (or post-fs-data retries) take effect right away.
+        if !cmdline_or_bootconfig_path.is_empty() {
+            s.push_str(&cmdline_spoof_section(cmdline_or_bootconfig_path));
+        }
+
         if !sus_paths.is_empty() {
             s.push_str("\n# 添加SUS路径\n");
             s.push_str("until [ -d \"/sdcard/Android\" ]; do sleep 1; done\n");
@@ -150,25 +165,6 @@ pub fn service(
             }
             s.push('\n');
         }
-
-        // cmdline / bootconfig spoof — only emit when the user actually
-        // picked a file via the SAF picker.
-        if !cmdline_or_bootconfig_path.is_empty() {
-            s.push_str("\n# 替换 cmdline / bootconfig\n");
-            let quoted = shell_quote(cmdline_or_bootconfig_path);
-            let _ = writeln!(
-                s,
-                "if [ -f {quoted} ]; then\n  /data/adb/ksud susfs set-cmdline-or-bootconfig {quoted}\nelse\n  echo \"$(get_current_time): 指定的cmdline/bootconfig文件不存在: {escaped}\" >> \"$LOG_FILE\"\nfi",
-                quoted = quoted,
-                escaped = cmdline_or_bootconfig_path.replace('\'', "'\\''")
-            );
-            let _ = writeln!(
-                s,
-                "echo \"$(get_current_time): 应用 cmdline/bootconfig 文件: {}\" >> \"$LOG_FILE\"",
-                cmdline_or_bootconfig_path.replace('\'', "'\\''")
-            );
-            s.push('\n');
-        }
     }
 
     // enable log
@@ -206,12 +202,13 @@ pub fn service(
 }
 
 /// `post-fs-data.sh` — runs after `/data` is mounted but before services
-/// start; the only thing SuSFS actually wants this early is `uname`.
+/// start; applies early `uname`, `cmdline/bootconfig`, and AVC log spoofing.
 pub fn post_fs_data(
     uname_value: &str,
     build_time_value: &str,
     execute_in_post_fs_data: bool,
     enable_avc_log_spoofing: bool,
+    cmdline_or_bootconfig_path: &str,
 ) -> String {
     let mut s = String::new();
 
@@ -244,6 +241,10 @@ pub fn post_fs_data(
             build_time_value.replace('\'', "'\\''")
         );
         s.push('\n');
+    }
+
+    if !cmdline_or_bootconfig_path.is_empty() {
+        s.push_str(&cmdline_spoof_section(cmdline_or_bootconfig_path));
     }
 
     let avc_val: u32 = u32::from(enable_avc_log_spoofing);
@@ -398,4 +399,53 @@ pub fn boot_completed(
     );
 
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn post_fs_data_emits_cmdline_spoof_when_configured() {
+        let with_path = post_fs_data(
+            "default",
+            "default",
+            false,
+            true,
+            "/data/adb/ksu/cmdline_or_bootconfig.txt",
+        );
+        assert!(with_path.contains(
+            "/data/adb/ksud susfs set-cmdline-or-bootconfig '/data/adb/ksu/cmdline_or_bootconfig.txt'"
+        ));
+        assert!(with_path.contains("应用 cmdline/bootconfig 文件失败"));
+
+        let without_path = post_fs_data("default", "default", false, true, "");
+        assert!(!without_path.contains("set-cmdline-or-bootconfig"));
+    }
+
+    #[test]
+    fn service_emits_cmdline_spoof_before_sleep_45() {
+        let script = service(
+            &["/data/local/tmp/ksu".to_string()],
+            &[],
+            &[],
+            &[],
+            &[],
+            "/data/adb/ksu/cmdline_or_bootconfig.txt",
+            "default",
+            "default",
+            false,
+            false,
+            true,
+            false,
+        );
+        let cmdline_pos = script
+            .find("set-cmdline-or-bootconfig")
+            .expect("cmdline command missing");
+        let sleep_pos = script.find("sleep 45").expect("sleep 45 missing");
+        assert!(
+            cmdline_pos < sleep_pos,
+            "cmdline spoof must run before sleep 45"
+        );
+    }
 }

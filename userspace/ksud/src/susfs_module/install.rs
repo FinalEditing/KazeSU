@@ -57,6 +57,7 @@ fn install_at(module_path: &Path, config: &ModuleConfig) -> anyhow::Result<()> {
                 &config.build_time_value,
                 config.execute_in_post_fs_data,
                 config.enable_avc_log_spoofing,
+                &config.cmdline_or_bootconfig_path,
             ),
         ),
         ("post-mount.sh", generate::post_mount()),
