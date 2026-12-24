@@ -1436,6 +1436,11 @@ static void ksu_hideapps_scan_data_app_dir(const char *dir_path, int depth, int 
     struct hideapps_scan_path *root, *cur, *n;
     u32 queued_dirs = 0;
 
+    const struct dir_context init_ctx = {
+        .actor = ksu_hideapps_app_dir_actor,
+        .pos = 0,
+    };
+
     if (pkg_count == 0)
         return;
 
@@ -1446,6 +1451,8 @@ static void ksu_hideapps_scan_data_app_dir(const char *dir_path, int depth, int 
         kfree(root);
         return;
     }
+
+    memcpy(&scan->ctx, &init_ctx, sizeof(init_ctx));
 
     strscpy(root->path, dir_path, sizeof(root->path));
     root->depth = depth;
@@ -1467,7 +1474,6 @@ static void ksu_hideapps_scan_data_app_dir(const char *dir_path, int depth, int 
             continue;
         }
 
-        scan->ctx.actor = ksu_hideapps_app_dir_actor;
         scan->ctx.pos = 0;
         scan->parent_dir = cur->path;
         scan->pkgs = pkgs;
